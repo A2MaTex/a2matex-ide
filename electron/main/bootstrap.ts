@@ -8,7 +8,7 @@ import type { MainAuthSession } from '@application/auth/auth-session';
 import { RuntimeError } from '@application/runtime/runtime.error';
 import type { RuntimeOperations } from '@application/runtime/runtime.types';
 import { getCurrentPolicies } from '@electron/main/api/policy.api';
-import { ProcessAdbClient } from '@electron/main/adapters/android/adb-client';
+import { NodeAdbProcessRunner, ProcessAdbClient } from '@electron/main/adapters/android/adb-client';
 import { SqliteCloudProjectCache } from '@electron/main/adapters/project/sqlite-cloud-project-cache';
 import { SqliteLocalProjectRepository } from '@electron/main/adapters/project/sqlite-local-project-repository';
 import { SqliteProjectMergeRepository } from '@electron/main/adapters/project/sqlite-project-merge-repository';
@@ -23,6 +23,7 @@ import { registerProjectHandlers } from '@electron/main/ipc/register-project-han
 import { registerRuntimeHandlers } from '@electron/main/ipc/register-runtime-handlers';
 import { registerSystemHandlers } from '@electron/main/ipc/register-system-handlers';
 import { loadApiConfig } from '@electron/main/config/api-config';
+import { loadAdbConfig } from '@electron/main/config/adb-config';
 import { logMain } from '@electron/main/logger';
 import { createProjectCloudService } from '@electron/main/project/create-project-cloud-service';
 import { DefaultAndroidInspectorService } from '@electron/main/services/android-inspector/android-inspector-service';
@@ -152,9 +153,32 @@ app.whenReady().then(() => {
     callback(false);
   });
   registerSystemHandlers();
-  registerAndroidInspectorHandlers(new DefaultAndroidInspectorService(new ProcessAdbClient()));
   const appPath = app.getAppPath();
   const userDataPath = app.getPath('userData');
+  const resolveExecutable = () =>
+    resolveRuntimeExecutable({
+      appPath,
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+    });
+  let adbExecutable: string | undefined;
+  const resolveAdbExecutable = () => {
+    if (adbExecutable === undefined) {
+      const config = loadAdbConfig({
+        appPath,
+        isPackaged: app.isPackaged,
+        resolveRuntimeExecutable: resolveExecutable,
+      });
+      adbExecutable = config.executable;
+      logMain('info', 'adb_executable_selected', { source: config.source });
+    }
+    return adbExecutable;
+  };
+  registerAndroidInspectorHandlers(
+    new DefaultAndroidInspectorService(
+      new ProcessAdbClient(new NodeAdbProcessRunner(resolveAdbExecutable)),
+    ),
+  );
   let loadPolicies;
   try {
     const apiConfig = loadApiConfig({ appPath, isPackaged: app.isPackaged });
@@ -176,12 +200,8 @@ app.whenReady().then(() => {
   });
   registerAuthHandlers(auth);
   const manager = new RuntimeProcessManager({
-    resolveExecutable: () =>
-      resolveRuntimeExecutable({
-        appPath,
-        isPackaged: app.isPackaged,
-        resourcesPath: process.resourcesPath,
-      }),
+    resolveExecutable,
+    resolveAdbExecutable,
   });
   runtimeManager = manager;
   const runtime = createRuntimeServices(manager);

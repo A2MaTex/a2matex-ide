@@ -127,9 +127,11 @@ export class RuntimeHttpClient {
       if (response.status < 200 || response.status >= 300) {
         throw new RuntimeError(
           response.status === 400 ? 'RUNTIME_INVALID_REQUEST' : 'RUNTIME_REQUEST_REJECTED',
-          errorResponse.success
-            ? errorResponse.data.error.message
-            : 'The local Runtime rejected the request.',
+          runtimeCode === 'ADB_UNAVAILABLE'
+            ? 'ADB is unavailable. Check the shared A2MATEX_ADB_PATH or bundled Platform Tools, and confirm the device is connected and authorized. Restart Studio after changing the ADB path.'
+            : errorResponse.success
+              ? errorResponse.data.error.message
+              : 'The local Runtime rejected the request.',
           errorResponse.success ? errorResponse.data.error.retryable : false,
           {
             httpStatus: response.status,

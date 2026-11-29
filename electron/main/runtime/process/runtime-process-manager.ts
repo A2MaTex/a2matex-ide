@@ -28,6 +28,7 @@ interface OwnedRuntime {
 
 export interface RuntimeProcessManagerOptions {
   resolveExecutable(): string;
+  resolveAdbExecutable?(): string;
 }
 
 function selectLoopbackPort(): Promise<number> {
@@ -254,10 +255,15 @@ export class RuntimeProcessManager {
     let pipes: ReturnType<typeof createRuntimePipes> | null = null;
     try {
       const executable = this.options.resolveExecutable();
+      const adbExecutable = this.options.resolveAdbExecutable?.();
       const port = await selectLoopbackPort();
       let command: Writable;
       let ready: Readable;
-      const commonArguments = [`--listen-address=127.0.0.1:${port}`, '--log-level=warn'];
+      const commonArguments = [
+        `--listen-address=127.0.0.1:${port}`,
+        '--log-level=warn',
+        ...(adbExecutable ? [`--adb-executable=${adbExecutable}`] : []),
+      ];
       if (process.platform === 'win32') {
         child = spawn(executable, ['--owner-stdio', ...commonArguments], {
           shell: false,

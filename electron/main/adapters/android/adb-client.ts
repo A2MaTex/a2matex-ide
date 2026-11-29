@@ -33,11 +33,27 @@ export interface AdbProcessRunner {
 }
 
 export class NodeAdbProcessRunner implements AdbProcessRunner {
-  constructor(private readonly executable = process.env.A2MATEX_ADB_PATH?.trim() || 'adb') {}
+  constructor(
+    private readonly executable: string | (() => string) = process.env.A2MATEX_ADB_PATH?.trim() ||
+      'adb',
+  ) {}
 
   run(args: readonly string[], options: RunAdbOptions): Promise<Buffer> {
     return new Promise((resolve, reject) => {
-      const child = spawn(this.executable, [...args], {
+      let executable: string;
+      try {
+        executable = typeof this.executable === 'function' ? this.executable() : this.executable;
+      } catch {
+        reject(
+          new AndroidInspectorError(
+            'ADB_NOT_FOUND',
+            'Check A2MATEX_ADB_PATH: use an absolute ADB executable path, or install bundled Platform Tools.',
+            false,
+          ),
+        );
+        return;
+      }
+      const child = spawn(executable, [...args], {
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
@@ -87,10 +103,14 @@ export class NodeAdbProcessRunner implements AdbProcessRunner {
           error.code === 'ENOENT'
             ? new AndroidInspectorError(
                 'ADB_NOT_FOUND',
-                'ADB was not found. Configure A2MATEX_ADB_PATH or add adb to PATH.',
+                'ADB was not found. Set A2MATEX_ADB_PATH in Studio’s development .env or install bundled Platform Tools, then restart Studio.',
                 false,
               )
-            : new AndroidInspectorError('ADB_START_FAILED', 'ADB could not be started.', true),
+            : new AndroidInspectorError(
+                'ADB_START_FAILED',
+                'ADB could not be started. Check that the selected executable has permission to run and its Platform Tools dependencies are installed.',
+                true,
+              ),
         );
       });
       child.on('close', (code) => {

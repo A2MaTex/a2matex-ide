@@ -21,6 +21,7 @@ function titleFromName(name: string) {
 
 function enumLabel(value: string) {
   return value
+    .replace(/^KEYCODE_/, '')
     .toLowerCase()
     .replace(/[_-]+/g, ' ')
     .replace(/\b\w/g, (character) => character.toUpperCase());
