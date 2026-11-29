@@ -52,6 +52,36 @@ export class HostProjectCloudClient implements ProjectCloudClient {
     if (!window.studioHost) return Promise.reject(unavailable());
     return window.studioHost.cloudProject.updateFromCloud(localId).then(unwrap);
   }
+
+  getActiveMerge(localId: string) {
+    if (!window.studioHost) return Promise.reject(unavailable());
+    return window.studioHost.cloudProject.getActiveMerge(localId).then(unwrap);
+  }
+
+  getMerge(sessionId: string) {
+    if (!window.studioHost) return Promise.reject(unavailable());
+    return window.studioHost.cloudProject.getMerge(sessionId).then(unwrap);
+  }
+
+  resolveMerge(input: Parameters<ProjectCloudClient['resolveMerge']>[0]) {
+    if (!window.studioHost) return Promise.reject(unavailable());
+    return window.studioHost.cloudProject.resolveMerge(input).then(unwrap);
+  }
+
+  saveMergedLocally(sessionId: string) {
+    if (!window.studioHost) return Promise.reject(unavailable());
+    return window.studioHost.cloudProject.saveMergedLocally(sessionId).then(unwrap);
+  }
+
+  syncMerged(sessionId: string) {
+    if (!window.studioHost) return Promise.reject(unavailable());
+    return window.studioHost.cloudProject.syncMerged(sessionId).then(unwrap);
+  }
+
+  cancelMerge(sessionId: string) {
+    if (!window.studioHost) return Promise.reject(unavailable());
+    return window.studioHost.cloudProject.cancelMerge(sessionId).then(unwrap);
+  }
 }
 
 function emptyIndex(): CloudProjectIndex {

@@ -9,12 +9,14 @@ import type {
   CloudProjectCacheRepository,
   LocalProjectRepository,
 } from '@application/project/local-project-repository';
+import type { ProjectMergeCoordinator } from '@application/project/project-merge';
 import { createProjectCloudApi } from '@electron/main/api/project-cloud.api';
 import { logMain } from '@electron/main/logger';
 
 export function createProjectCloudService(input: {
   auth: MainAuthSession;
   cache: CloudProjectCacheRepository;
+  merges: ProjectMergeCoordinator;
   projects: LocalProjectRepository;
 }): ProjectCloudClient {
   const accountScope = async () => {
@@ -35,6 +37,7 @@ export function createProjectCloudService(input: {
     input.auth,
     accountScope,
     {
+      mergeCoordinator: input.merges,
       onEvent: (event) =>
         logMain(event.event === 'sync_failed' ? 'error' : 'info', `project_${event.event}`, {
           ...(event.attemptId ? { attemptId: event.attemptId } : {}),

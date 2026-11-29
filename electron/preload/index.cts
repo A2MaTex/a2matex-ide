@@ -93,6 +93,14 @@ const studioHost = {
     sync: (localId) => ipcRenderer.invoke('studio:cloud-project:sync', localId),
     updateFromCloud: (localId) =>
       ipcRenderer.invoke('studio:cloud-project:update-from-cloud', localId),
+    getActiveMerge: (localId) =>
+      ipcRenderer.invoke('studio:cloud-project:merge:get-active', localId),
+    getMerge: (sessionId) => ipcRenderer.invoke('studio:cloud-project:merge:get', sessionId),
+    resolveMerge: (input) => ipcRenderer.invoke('studio:cloud-project:merge:resolve', input),
+    saveMergedLocally: (sessionId) =>
+      ipcRenderer.invoke('studio:cloud-project:merge:save-local', sessionId),
+    syncMerged: (sessionId) => ipcRenderer.invoke('studio:cloud-project:merge:sync', sessionId),
+    cancelMerge: (sessionId) => ipcRenderer.invoke('studio:cloud-project:merge:cancel', sessionId),
   },
   project: {
     list: () => ipcRenderer.invoke('studio:project:list'),

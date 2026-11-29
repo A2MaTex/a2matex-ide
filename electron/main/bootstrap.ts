@@ -11,6 +11,8 @@ import { getCurrentPolicies } from '@electron/main/api/policy.api';
 import { ProcessAdbClient } from '@electron/main/adapters/android/adb-client';
 import { SqliteCloudProjectCache } from '@electron/main/adapters/project/sqlite-cloud-project-cache';
 import { SqliteLocalProjectRepository } from '@electron/main/adapters/project/sqlite-local-project-repository';
+import { SqliteProjectMergeRepository } from '@electron/main/adapters/project/sqlite-project-merge-repository';
+import { ProjectMergeCoordinator } from '@application/project/project-merge';
 import { createNodeCatalogService } from '@electron/main/catalog/create-node-catalog-service';
 import { registerAuthHandlers } from '@electron/main/ipc/register-auth-handlers';
 import { registerAndroidInspectorHandlers } from '@electron/main/ipc/register-android-inspector-handlers';
@@ -209,6 +211,8 @@ app.whenReady().then(() => {
     }),
   );
   const projects = new SqliteLocalProjectRepository(studioDatabase.connection);
+  const mergeSessions = new SqliteProjectMergeRepository(studioDatabase.connection);
+  const merges = new ProjectMergeCoordinator(projects, mergeSessions);
   const cloudCache = new SqliteCloudProjectCache(studioDatabase.connection);
   const runs = new RuntimeRunCoordinator({
     accountScope: () => requireRuntimeAccountScope(auth),
@@ -238,7 +242,9 @@ app.whenReady().then(() => {
     },
   });
   registerProjectHandlers({ auth, projects });
-  registerCloudProjectHandlers(createProjectCloudService({ auth, cache: cloudCache, projects }));
+  registerCloudProjectHandlers(
+    createProjectCloudService({ auth, cache: cloudCache, merges, projects }),
+  );
   void manager.ensureReady().catch((error) => {
     logMain('error', 'runtime_startup_failed', {
       name: error instanceof Error ? error.name : 'UnknownError',

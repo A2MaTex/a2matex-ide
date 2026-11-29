@@ -4,6 +4,7 @@ import { AppShell } from '@presentation/components/layout/AppShell';
 import { RequireSession } from '@presentation/features/auth/RequireSession';
 import { LoginPage } from '@presentation/pages/LoginPage';
 import { ProjectHomePage } from '@presentation/pages/ProjectHomePage';
+import { ProjectMergePage } from '@presentation/pages/ProjectMergePage';
 import { SettingsPage } from '@presentation/pages/SettingsPage';
 import { MainWorkflowPage } from '@/presentation/pages/MainWorkflowPage';
 import { OnboardingPage } from '@presentation/pages/OnboardingPage';
@@ -21,6 +22,7 @@ export function AppRouter() {
             <Route index element={<Navigate replace to={URL.ProjectHome} />} />
             <Route path={URL.ProjectHome} element={<ProjectHomePage />} />
             <Route path={URL.MainWorkflowHome} element={<MainWorkflowPage />} />
+            <Route path={URL.ProjectMerge} element={<ProjectMergePage />} />
             <Route path={URL.Settings} element={<SettingsPage />} />
             <Route path={URL.NotFound} element={<Navigate replace to={URL.ProjectHome} />} />
           </Route>

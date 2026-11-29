@@ -3,6 +3,10 @@ import type {
   LocalProjectSyncStatus,
 } from '@application/project/local-project-repository';
 import type { CloudProjectErrorCode } from '@application/project/project-cloud.error';
+import type {
+  ProjectMergeClient,
+  ProjectMergeSessionSummary,
+} from '@application/project/project-merge.types';
 import type { JsonValue } from '@shared/types/json-value';
 
 export type JsonObject = { [key: string]: JsonValue };
@@ -88,13 +92,18 @@ export interface CloudProjectIndex {
   warning: string | null;
 }
 
-export interface ProjectCloudClient {
+export type SyncProjectResult =
+  | { kind: 'merge-required'; session: ProjectMergeSessionSummary }
+  | { kind: 'remote-ahead'; snapshot: LocalProjectSnapshot }
+  | { kind: 'synced'; snapshot: LocalProjectSnapshot };
+
+export interface ProjectCloudClient extends ProjectMergeClient {
   archive(projectId: string): Promise<CloudProject>;
   getDetail(projectId: string): Promise<CloudProject>;
   load(): Promise<CloudProjectIndex>;
   open(projectId: string): Promise<LocalProjectSnapshot>;
   refresh(): Promise<CloudProjectIndex>;
-  sync(localId: string): Promise<LocalProjectSnapshot>;
+  sync(localId: string): Promise<SyncProjectResult>;
   updateFromCloud(localId: string): Promise<LocalProjectSnapshot>;
   update(
     projectId: string,
@@ -106,7 +115,16 @@ export interface ProjectCloudClient {
 export interface ProjectCloudEvent {
   attemptId?: string;
   errorCode?: CloudProjectErrorCode;
-  event: 'cloud_open' | 'cloud_update' | 'sync_completed' | 'sync_failed' | 'sync_started';
+  event:
+    | 'cloud_open'
+    | 'cloud_update'
+    | 'merge_completed'
+    | 'merge_required'
+    | 'merge_saved_local'
+    | 'merge_stale'
+    | 'sync_completed'
+    | 'sync_failed'
+    | 'sync_started';
   localId?: string;
   localRevision?: number;
   remoteProjectId?: string;

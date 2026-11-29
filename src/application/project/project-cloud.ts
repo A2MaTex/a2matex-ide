@@ -7,6 +7,13 @@ import type {
 } from '@application/project/local-project-repository';
 import { LocalProjectPersistenceError } from '@application/project/local-project-repository';
 import { CloudProjectError } from '@application/project/project-cloud.error';
+import { ProjectMergeCoordinator } from '@application/project/project-merge';
+import type {
+  ProjectMergeSession,
+  ProjectMergeSessionSummary,
+  ResolveProjectMergeInput,
+} from '@application/project/project-merge.types';
+import { summarizeProjectMergeSession } from '@application/project/project-merge.types';
 import type {
   CloudProject,
   CloudProjectDraft,
@@ -14,10 +21,13 @@ import type {
   CloudProjectIndex,
   ProjectCloudClient,
   ProjectCloudEvent,
+  SyncProjectResult,
   UpdateCloudProjectInput,
 } from '@application/project/project-cloud.types';
 import {
   CloudProjectDocumentError,
+  authoringPayloadsEqual,
+  cloudDraftAuthoringPayload,
   createCloudDraftPayload,
   decodeCloudProject,
   draftMatchesPayload,
@@ -39,6 +49,7 @@ export type {
   JsonObject,
   ProjectCloudClient,
   ProjectCloudEvent,
+  SyncProjectResult,
   UpdateCloudProjectInput,
 } from '@application/project/project-cloud.types';
 
@@ -47,6 +58,7 @@ interface ProjectCloudServiceOptions {
   now?: () => string;
   onEvent?: (event: ProjectCloudEvent) => void;
   pageSize?: number;
+  mergeCoordinator?: ProjectMergeCoordinator;
 }
 
 export { createCloudDraftPayload } from '@application/project/cloud-project-document';
@@ -102,7 +114,8 @@ export class ProjectCloudService implements ProjectCloudClient {
   private readonly now: () => string;
   private readonly onEvent?: (event: ProjectCloudEvent) => void;
   private readonly pageSize: number;
-  private readonly syncs = new Map<string, Promise<LocalProjectSnapshot>>();
+  private readonly merges?: ProjectMergeCoordinator;
+  private readonly syncs = new Map<string, Promise<SyncProjectResult>>();
   private readonly refreshes = new Map<string, Promise<CloudProjectIndex>>();
 
   constructor(
@@ -122,6 +135,7 @@ export class ProjectCloudService implements ProjectCloudClient {
     this.now = options.now ?? (() => new Date().toISOString());
     this.onEvent = options.onEvent;
     this.pageSize = options.pageSize ?? 100;
+    this.merges = options.mergeCoordinator;
   }
 
   async load(): Promise<CloudProjectIndex> {
@@ -174,6 +188,7 @@ export class ProjectCloudService implements ProjectCloudClient {
       remoteVersion: remoteState.draft?.version ?? null,
       contentHash: remoteState.draft?.contentHash ?? null,
       remoteSavedAt: remoteState.draft?.savedAt ?? null,
+      acceptedPayload: remoteState.draft ? cloudDraftAuthoringPayload(remoteState.draft) : null,
     });
     this.emit({
       event: 'cloud_open',
@@ -239,6 +254,7 @@ export class ProjectCloudService implements ProjectCloudClient {
         remoteVersion: remoteState.draft.version,
         contentHash: remoteState.draft.contentHash,
         remoteSavedAt: remoteState.draft.savedAt,
+        acceptedPayload: cloudDraftAuthoringPayload(remoteState.draft),
       });
       this.emit({
         event: 'cloud_update',
@@ -324,7 +340,7 @@ export class ProjectCloudService implements ProjectCloudClient {
     return detail;
   }
 
-  async sync(localId: string): Promise<LocalProjectSnapshot> {
+  async sync(localId: string): Promise<SyncProjectResult> {
     const id = localId.trim();
     if (!id) {
       throw new CloudProjectError('CLOUD_INVALID_INPUT', 'Local project ID is required.', false);
@@ -336,19 +352,20 @@ export class ProjectCloudService implements ProjectCloudClient {
     const attemptId = this.createId();
     this.emit({ event: 'sync_started', attemptId, localId: id });
     const sync = this.runSync(scope, id)
-      .then((snapshot) => {
+      .then((result) => {
+        const snapshot = result.kind === 'merge-required' ? null : result.snapshot;
         this.emit({
           event: 'sync_completed',
           attemptId,
           localId: id,
-          localRevision: snapshot.draftState.localRevision,
-          ...(snapshot.remoteProjectId ? { remoteProjectId: snapshot.remoteProjectId } : {}),
-          ...(snapshot.draftState.observedRemoteVersion === null
+          ...(snapshot ? { localRevision: snapshot.draftState.localRevision } : {}),
+          ...(snapshot?.remoteProjectId ? { remoteProjectId: snapshot.remoteProjectId } : {}),
+          ...(snapshot === null || snapshot.draftState.observedRemoteVersion === null
             ? {}
             : { remoteVersion: snapshot.draftState.observedRemoteVersion }),
-          status: snapshot.draftState.syncStatus,
+          ...(snapshot ? { status: snapshot.draftState.syncStatus } : { status: 'conflict' }),
         });
-        return snapshot;
+        return result;
       })
       .catch((error) => {
         this.emit({
@@ -362,6 +379,190 @@ export class ProjectCloudService implements ProjectCloudClient {
       .finally(() => this.syncs.delete(syncKey));
     this.syncs.set(syncKey, sync);
     return sync;
+  }
+
+  async getActiveMerge(localId: string): Promise<ProjectMergeSessionSummary | null> {
+    return this.requireMergeCoordinator().getActive(await this.accountScope(), localId);
+  }
+
+  async getMerge(sessionId: string): Promise<ProjectMergeSession> {
+    return this.requireMergeCoordinator().get(await this.accountScope(), sessionId);
+  }
+
+  async resolveMerge(input: ResolveProjectMergeInput): Promise<ProjectMergeSession> {
+    return this.requireMergeCoordinator().resolve(await this.accountScope(), input);
+  }
+
+  async saveMergedLocally(sessionId: string): Promise<ProjectMergeSession> {
+    const session = await this.requireMergeCoordinator().saveLocal(
+      await this.accountScope(),
+      sessionId,
+    );
+    this.emit({
+      event: 'merge_saved_local',
+      localId: session.localId,
+      ...(session.savedLocalRevision === null ? {} : { localRevision: session.savedLocalRevision }),
+      remoteProjectId: session.remoteProjectId,
+      remoteVersion: session.remoteVersion,
+      status: 'local-ahead',
+    });
+    return session;
+  }
+
+  async cancelMerge(sessionId: string): Promise<void> {
+    await this.requireMergeCoordinator().cancel(await this.accountScope(), sessionId);
+  }
+
+  async syncMerged(sessionId: string): Promise<ProjectMergeSession> {
+    const scope = await this.accountScope();
+    const coordinator = this.requireMergeCoordinator();
+    const session = await coordinator.beginSync(scope, sessionId);
+    try {
+      const [remoteProject, remoteState] = await this.withToken((token) =>
+        Promise.all([
+          this.gateway.get(token, session.remoteProjectId),
+          this.gateway.getDraft(token, session.remoteProjectId),
+        ]),
+      );
+      if (remoteProject.status === 'ARCHIVED' || remoteState.projectStatus === 'ARCHIVED') {
+        await coordinator.markStale(scope, session.id);
+        throw new CloudProjectError(
+          'CLOUD_PROJECT_ARCHIVED',
+          'The cloud project was archived while this merge was open.',
+          false,
+        );
+      }
+      const remoteDraft = remoteState.draft;
+      if (!remoteDraft) {
+        await coordinator.markStale(scope, session.id);
+        throw new CloudProjectError(
+          'CLOUD_DRAFT_VERSION_CONFLICT',
+          'The reviewed cloud draft no longer exists. Rebase the merge before syncing.',
+          false,
+        );
+      }
+      const remotePayload = cloudDraftAuthoringPayload(remoteDraft);
+      const draftAlreadyAccepted = authoringPayloadsEqual(remotePayload, session.mergedPayload);
+      const metadataAlreadyAccepted = metadataEqual(remoteProject, session.mergedMetadata);
+
+      if (draftAlreadyAccepted && metadataAlreadyAccepted) {
+        await this.projects.completeMergedSync({
+          acceptedMetadata: session.mergedMetadata,
+          acceptedPayload: session.mergedPayload,
+          accountScope: scope,
+          contentHash: remoteDraft.contentHash,
+          localId: session.localId,
+          remoteSavedAt: remoteDraft.savedAt,
+          remoteVersion: remoteDraft.version,
+          sessionId: session.id,
+        });
+        this.emit({
+          event: 'merge_completed',
+          localId: session.localId,
+          ...(session.savedLocalRevision === null
+            ? {}
+            : { localRevision: session.savedLocalRevision }),
+          remoteProjectId: session.remoteProjectId,
+          remoteVersion: remoteDraft.version,
+          status: 'synced',
+        });
+        return coordinator.get(scope, session.id);
+      }
+
+      const draftStillReviewed =
+        remoteDraft.version === session.remoteVersion &&
+        remoteDraft.contentHash === session.remoteContentHash;
+      const metadataStillReviewed =
+        metadataEqual(remoteProject, session.remoteMetadata) || metadataAlreadyAccepted;
+      if (!draftStillReviewed || !metadataStillReviewed) {
+        await coordinator.markStale(scope, session.id);
+        throw new CloudProjectError(
+          'CLOUD_DRAFT_VERSION_CONFLICT',
+          'Cloud changed after this merge was reviewed. Rebase before syncing.',
+          false,
+          { currentVersion: remoteDraft.version },
+        );
+      }
+
+      if (!metadataAlreadyAccepted) {
+        await this.withToken((token) =>
+          this.gateway.update(token, session.remoteProjectId, session.mergedMetadata),
+        );
+        const confirmedMetadata = await this.withToken((token) =>
+          this.gateway.get(token, session.remoteProjectId),
+        );
+        if (!metadataEqual(confirmedMetadata, session.mergedMetadata)) {
+          await coordinator.markStale(scope, session.id);
+          throw new CloudProjectError(
+            'CLOUD_DRAFT_VERSION_CONFLICT',
+            'Cloud project details changed while the merge was syncing.',
+            false,
+          );
+        }
+      }
+
+      const payload = {
+        editorGraph: structuredClone(session.mergedPayload.editorGraph),
+        expectedVersion: session.remoteVersion,
+        inputSchema: structuredClone(session.mergedPayload.inputSchema),
+        runtimeIr: null,
+        validationSummary: {},
+      };
+      const acknowledgement = await this.withToken((token) =>
+        this.gateway.putDraft(token, session.remoteProjectId, payload),
+      );
+      if (
+        acknowledgement.version < session.remoteVersion ||
+        acknowledgement.version > session.remoteVersion + 1
+      ) {
+        throw new CloudProjectError(
+          'CLOUD_INVALID_RESPONSE',
+          'The project service returned an invalid merged draft acknowledgement.',
+          true,
+        );
+      }
+      await this.projects.completeMergedSync({
+        acceptedMetadata: session.mergedMetadata,
+        acceptedPayload: session.mergedPayload,
+        accountScope: scope,
+        contentHash: acknowledgement.contentHash,
+        localId: session.localId,
+        remoteSavedAt: acknowledgement.savedAt,
+        remoteVersion: acknowledgement.version,
+        sessionId: session.id,
+      });
+      this.emit({
+        event: 'merge_completed',
+        localId: session.localId,
+        ...(session.savedLocalRevision === null
+          ? {}
+          : { localRevision: session.savedLocalRevision }),
+        remoteProjectId: session.remoteProjectId,
+        remoteVersion: acknowledgement.version,
+        status: 'synced',
+      });
+      return coordinator.get(scope, session.id);
+    } catch (error) {
+      if (error instanceof CloudProjectError && error.code === 'CLOUD_DRAFT_VERSION_CONFLICT') {
+        await coordinator.markStale(scope, session.id);
+      } else {
+        await coordinator.restoreSavedAfterSyncFailure(scope, session.id);
+      }
+      const current = await coordinator.get(scope, session.id);
+      if (current.status === 'stale') {
+        this.emit({
+          event: 'merge_stale',
+          localId: session.localId,
+          remoteProjectId: session.remoteProjectId,
+          remoteVersion:
+            error instanceof CloudProjectError
+              ? (error.details?.currentVersion ?? session.remoteVersion)
+              : session.remoteVersion,
+          status: 'conflict',
+        });
+      }
+      throw error;
+    }
   }
 
   private async refreshStrict(): Promise<CloudProjectIndex> {
@@ -402,16 +603,17 @@ export class ProjectCloudService implements ProjectCloudClient {
     return { projects, refreshedAt, source: 'network', warning: null };
   }
 
-  private async runSync(scope: string, localId: string): Promise<LocalProjectSnapshot> {
+  private async runSync(scope: string, localId: string): Promise<SyncProjectResult> {
     const snapshot = await this.projects.findById(scope, localId);
     if (!snapshot) {
       throw new CloudProjectError('CLOUD_INVALID_INPUT', 'Local project was not found.', false);
     }
     await this.projects.setSyncStatus(scope, localId, 'syncing');
     try {
-      return snapshot.draftState.baseRemoteVersion === null
-        ? await this.runFirstSync(scope, snapshot)
-        : await this.runRepeatedSync(scope, snapshot);
+      if (snapshot.draftState.baseRemoteVersion === null) {
+        return { kind: 'synced', snapshot: await this.runFirstSync(scope, snapshot) };
+      }
+      return this.runRepeatedSync(scope, snapshot);
     } catch (error) {
       if (error instanceof CloudProjectError && error.code === 'CLOUD_NAME_CONFLICT') throw error;
       if (error instanceof CloudProjectError && error.code === 'CLOUD_DRAFT_VERSION_CONFLICT') {
@@ -470,10 +672,12 @@ export class ProjectCloudService implements ProjectCloudClient {
     });
 
     await this.withToken((token) => this.gateway.getDraft(token, remoteProjectId));
+    const payload = createCloudDraftPayload(snapshot);
     const acknowledgement = await this.withToken((token) =>
-      this.gateway.putDraft(token, remoteProjectId, createCloudDraftPayload(snapshot)),
+      this.gateway.putDraft(token, remoteProjectId, payload),
     );
     return this.projects.acknowledgeRemoteDraft({
+      acceptedPayload: cloudDraftAuthoringPayload(payload),
       accountScope: scope,
       contentHash: acknowledgement.contentHash,
       localId: snapshot.localId,
@@ -483,7 +687,10 @@ export class ProjectCloudService implements ProjectCloudClient {
     });
   }
 
-  private async runRepeatedSync(scope: string, snapshot: LocalProjectSnapshot) {
+  private async runRepeatedSync(
+    scope: string,
+    snapshot: LocalProjectSnapshot,
+  ): Promise<SyncProjectResult> {
     const remoteProjectId = snapshot.remoteProjectId;
     if (!remoteProjectId || !snapshot.draftState.contentHash) {
       throw new CloudProjectError(
@@ -493,6 +700,7 @@ export class ProjectCloudService implements ProjectCloudClient {
       );
     }
 
+    const baseline = await this.projects.getCloudDraftBaseline(scope, snapshot.localId);
     const remoteProject = await this.withToken((token) => this.gateway.get(token, remoteProjectId));
     if (remoteProject.status === 'ARCHIVED') {
       throw new CloudProjectError(
@@ -546,12 +754,35 @@ export class ProjectCloudService implements ProjectCloudClient {
     if (metadataUnresolved || draftUnresolved) {
       const conflict =
         (metadataUnresolved && metadataLocalAhead) || (draftUnresolved && draftLocalAhead);
-      return this.projects.observeRemote(
+      const observed = await this.projects.observeRemote(
         scope,
         snapshot.localId,
         remoteVersion,
         conflict ? 'conflict' : 'remote-ahead',
       );
+      if (conflict && remoteDraft) {
+        const session = await this.requireMergeCoordinator().prepare({
+          accountScope: scope,
+          baseline,
+          local: snapshot,
+          localPayload: cloudDraftAuthoringPayload(createCloudDraftPayload(snapshot)),
+          remoteContentHash: remoteDraft.contentHash,
+          remoteMetadata: { name: remoteProject.name, description: remoteProject.description },
+          remotePayload: cloudDraftAuthoringPayload(remoteDraft),
+          remoteProjectId,
+          remoteVersion: remoteDraft.version,
+        });
+        this.emit({
+          event: 'merge_required',
+          localId: session.localId,
+          localRevision: session.localRevision,
+          remoteProjectId: session.remoteProjectId,
+          remoteVersion: session.remoteVersion,
+          status: 'conflict',
+        });
+        return { kind: 'merge-required', session: summarizeProjectMergeSession(session) };
+      }
+      return { kind: 'remote-ahead', snapshot: observed };
     }
 
     if (!metadataBaselineKnown || metadataChanged || metadataLocalAhead) {
@@ -567,23 +798,39 @@ export class ProjectCloudService implements ProjectCloudClient {
     }
 
     if (draftChanged && draftMatchesLocal && remoteDraft) {
-      return this.projects.acknowledgeRemoteDraft({
-        accountScope: scope,
-        contentHash: remoteDraft.contentHash,
-        localId: snapshot.localId,
-        remoteSavedAt: remoteDraft.savedAt,
-        remoteVersion: remoteDraft.version,
-        syncedLocalRevision: snapshot.draftState.localRevision,
-      });
+      return {
+        kind: 'synced',
+        snapshot: await this.projects.acknowledgeRemoteDraft({
+          acceptedPayload: cloudDraftAuthoringPayload(remoteDraft),
+          accountScope: scope,
+          contentHash: remoteDraft.contentHash,
+          localId: snapshot.localId,
+          remoteSavedAt: remoteDraft.savedAt,
+          remoteVersion: remoteDraft.version,
+          syncedLocalRevision: snapshot.draftState.localRevision,
+        }),
+      };
+    }
+
+    if (!baseline && draftMatchesLocal && remoteDraft) {
+      return {
+        kind: 'synced',
+        snapshot: await this.projects.acknowledgeRemoteDraft({
+          acceptedPayload: cloudDraftAuthoringPayload(remoteDraft),
+          accountScope: scope,
+          contentHash: remoteDraft.contentHash,
+          localId: snapshot.localId,
+          remoteSavedAt: remoteDraft.savedAt,
+          remoteVersion: remoteDraft.version,
+          syncedLocalRevision: snapshot.draftState.localRevision,
+        }),
+      };
     }
 
     if (draftLocalAhead && remoteDraft) {
+      const payload = createCloudDraftPayload(snapshot, remoteDraft.version);
       const acknowledgement = await this.withToken((token) =>
-        this.gateway.putDraft(
-          token,
-          remoteProjectId,
-          createCloudDraftPayload(snapshot, remoteDraft.version),
-        ),
+        this.gateway.putDraft(token, remoteProjectId, payload),
       );
       if (
         acknowledgement.version < remoteDraft.version ||
@@ -595,21 +842,39 @@ export class ProjectCloudService implements ProjectCloudClient {
           true,
         );
       }
-      return this.projects.acknowledgeRemoteDraft({
-        accountScope: scope,
-        contentHash: acknowledgement.contentHash,
-        localId: snapshot.localId,
-        remoteSavedAt: acknowledgement.savedAt,
-        remoteVersion: acknowledgement.version,
-        syncedLocalRevision: snapshot.draftState.localRevision,
-      });
+      return {
+        kind: 'synced',
+        snapshot: await this.projects.acknowledgeRemoteDraft({
+          acceptedPayload: cloudDraftAuthoringPayload(payload),
+          accountScope: scope,
+          contentHash: acknowledgement.contentHash,
+          localId: snapshot.localId,
+          remoteSavedAt: acknowledgement.savedAt,
+          remoteVersion: acknowledgement.version,
+          syncedLocalRevision: snapshot.draftState.localRevision,
+        }),
+      };
     }
 
-    return this.projects.completeSyncCheck(
-      scope,
-      snapshot.localId,
-      remoteDraft?.version ?? snapshot.draftState.baseRemoteVersion!,
-    );
+    return {
+      kind: 'synced',
+      snapshot: await this.projects.completeSyncCheck(
+        scope,
+        snapshot.localId,
+        remoteDraft?.version ?? snapshot.draftState.baseRemoteVersion!,
+      ),
+    };
+  }
+
+  private requireMergeCoordinator() {
+    if (!this.merges) {
+      throw new CloudProjectError(
+        'CLOUD_CONFIGURATION_ERROR',
+        'Cloud merge coordination is not configured.',
+        false,
+      );
+    }
+    return this.merges;
   }
 
   private async withToken<T>(operation: (accessToken: string) => Promise<T>): Promise<T> {

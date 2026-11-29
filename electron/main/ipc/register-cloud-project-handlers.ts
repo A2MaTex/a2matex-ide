@@ -9,6 +9,7 @@ import {
 import { LocalProjectPersistenceError } from '@application/project/local-project-repository';
 import { IPC_CHANNELS } from '@electron/shared/channels';
 import type { HostResult } from '@infrastructure/electron/studio-host-api';
+import type { WorkflowMergeDecision } from '@domain/project/workflow-merge.types';
 
 function assertTrustedSender(event: IpcMainInvokeEvent) {
   const senderUrl = event.senderFrame?.url ?? event.sender.getURL();
@@ -89,6 +90,57 @@ export function registerCloudProjectHandlers(cloud: ProjectCloudClient) {
   handle(IPC_CHANNELS.cloudProjectUpdateFromCloud, (localId) =>
     cloud.updateFromCloud(requireString(localId, 'Local project ID')),
   );
+  handle(IPC_CHANNELS.cloudProjectMergeGetActive, (localId) =>
+    cloud.getActiveMerge(requireString(localId, 'Local project ID')),
+  );
+  handle(IPC_CHANNELS.cloudProjectMergeGet, (sessionId) =>
+    cloud.getMerge(requireString(sessionId, 'Merge session ID')),
+  );
+  handle(IPC_CHANNELS.cloudProjectMergeResolve, (rawInput) => {
+    if (!rawInput || typeof rawInput !== 'object' || Array.isArray(rawInput)) {
+      throw new CloudProjectError('CLOUD_INVALID_INPUT', 'Merge decision is required.', false);
+    }
+    return cloud.resolveMerge({
+      sessionId: requireString(Reflect.get(rawInput, 'sessionId'), 'Merge session ID'),
+      conflictId: requireString(Reflect.get(rawInput, 'conflictId'), 'Conflict ID'),
+      decision: parseDecision(Reflect.get(rawInput, 'decision')),
+    });
+  });
+  handle(IPC_CHANNELS.cloudProjectMergeSaveLocal, (sessionId) =>
+    cloud.saveMergedLocally(requireString(sessionId, 'Merge session ID')),
+  );
+  handle(IPC_CHANNELS.cloudProjectMergeSync, (sessionId) =>
+    cloud.syncMerged(requireString(sessionId, 'Merge session ID')),
+  );
+  handle(IPC_CHANNELS.cloudProjectMergeCancel, (sessionId) =>
+    cloud.cancelMerge(requireString(sessionId, 'Merge session ID')),
+  );
+}
+
+function parseDecision(value: unknown): WorkflowMergeDecision | null {
+  if (value === null) return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new CloudProjectError('CLOUD_INVALID_INPUT', 'Merge decision is invalid.', false);
+  }
+  const resolution = Reflect.get(value, 'resolution');
+  const keys = Object.keys(value);
+  if ((resolution === 'local' || resolution === 'remote') && keys.length === 1) {
+    return { resolution };
+  }
+  if (resolution === 'custom' && keys.length === 2 && keys.includes('value')) {
+    const custom = Reflect.get(value, 'value');
+    try {
+      if (JSON.stringify(custom) === undefined) throw new Error('not JSON');
+      return { resolution, value: JSON.parse(JSON.stringify(custom)) } as WorkflowMergeDecision;
+    } catch {
+      throw new CloudProjectError(
+        'CLOUD_INVALID_INPUT',
+        'Custom merge value must be valid JSON.',
+        false,
+      );
+    }
+  }
+  throw new CloudProjectError('CLOUD_INVALID_INPUT', 'Merge decision is invalid.', false);
 }
 
 function requireString(value: unknown, label: string) {

@@ -15,6 +15,12 @@ import type {
   CloudProjectIndex,
   UpdateCloudProjectInput,
 } from '@application/project/project-cloud';
+import type {
+  ProjectMergeSession,
+  ProjectMergeSessionSummary,
+  ResolveProjectMergeInput,
+} from '@application/project/project-merge.types';
+import type { SyncProjectResult } from '@application/project/project-cloud';
 import type { HostInfo } from '@application/system/host-gateway';
 import type { NodeCatalogSnapshot } from '@domain/node-catalog/node-catalog';
 import type { AndroidDevice, InspectorSnapshot } from '@domain/android-inspector/android-inspector';
@@ -151,13 +157,25 @@ export interface StudioHostApi {
     load(): Promise<HostResult<CloudProjectIndex, CloudProjectErrorCode>>;
     open(projectId: string): Promise<HostResult<ProjectSnapshot, CloudProjectErrorCode>>;
     refresh(): Promise<HostResult<CloudProjectIndex, CloudProjectErrorCode>>;
-    sync(localId: string): Promise<HostResult<ProjectSnapshot, CloudProjectErrorCode>>;
+    sync(localId: string): Promise<HostResult<SyncProjectResult, CloudProjectErrorCode>>;
     updateFromCloud(localId: string): Promise<HostResult<ProjectSnapshot, CloudProjectErrorCode>>;
     update(
       projectId: string,
       update: UpdateCloudProjectInput,
       localId?: string,
     ): Promise<HostResult<CloudProject, CloudProjectErrorCode>>;
+    getActiveMerge(
+      localId: string,
+    ): Promise<HostResult<ProjectMergeSessionSummary | null, CloudProjectErrorCode>>;
+    getMerge(sessionId: string): Promise<HostResult<ProjectMergeSession, CloudProjectErrorCode>>;
+    resolveMerge(
+      input: ResolveProjectMergeInput,
+    ): Promise<HostResult<ProjectMergeSession, CloudProjectErrorCode>>;
+    saveMergedLocally(
+      sessionId: string,
+    ): Promise<HostResult<ProjectMergeSession, CloudProjectErrorCode>>;
+    syncMerged(sessionId: string): Promise<HostResult<ProjectMergeSession, CloudProjectErrorCode>>;
+    cancelMerge(sessionId: string): Promise<HostResult<void, CloudProjectErrorCode>>;
   };
   project: {
     create(input: CreateProjectInput): Promise<HostResult<ProjectSnapshot, ProjectErrorCode>>;

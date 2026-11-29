@@ -22,8 +22,10 @@ import type {
   CloudProject,
   CloudProjectIndex,
   ProjectCloudClient,
+  SyncProjectResult,
   UpdateCloudProjectInput,
 } from '@application/project/project-cloud';
+import type { ProjectMergeSessionSummary } from '@application/project/project-merge.types';
 import {
   createProject,
   exportProject,
@@ -57,6 +59,7 @@ export interface ProjectStoreState {
   cloudIndex: CloudProjectIndex;
   cloudStatus: 'idle' | 'loading' | 'mutating' | 'refreshing' | 'syncing';
   cloudError: string | null;
+  activeMerge: ProjectMergeSessionSummary | null;
   session: ProjectSession | null;
   recentProjects: ProjectSnapshot[];
   status: ProjectOperationStatus;
@@ -77,7 +80,7 @@ export interface ProjectStoreState {
   refreshCloudProjects(): Promise<boolean>;
   archiveCloudProject(projectId: string): Promise<CloudProject | null>;
   getCloudProject(projectId: string): Promise<CloudProject | null>;
-  syncCloud(): Promise<boolean>;
+  syncCloud(): Promise<SyncProjectResult | null>;
   updateFromCloud(): Promise<boolean>;
   updateCloudProject(
     projectId: string,
@@ -249,6 +252,7 @@ export function createProjectStore(
       cloudIndex: { projects: [], refreshedAt: null, source: 'cache', warning: null },
       cloudStatus: 'idle',
       cloudError: null,
+      activeMerge: null,
       session: null,
       recentProjects: [],
       status: 'idle',
@@ -298,6 +302,9 @@ export function createProjectStore(
         try {
           const snapshot = await openProject(repository, localId);
           activateSnapshot(snapshot);
+          if (options.cloud) {
+            set({ activeMerge: await options.cloud.getActiveMerge(snapshot.localId) });
+          }
           return snapshot;
         } catch (error) {
           set({ status: 'idle', error: messageOf(error) });
@@ -310,7 +317,10 @@ export function createProjectStore(
         try {
           const snapshot = await options.cloud.open(projectId);
           activateSnapshot(snapshot);
-          set({ cloudStatus: 'idle' });
+          set({
+            activeMerge: await options.cloud.getActiveMerge(snapshot.localId),
+            cloudStatus: 'idle',
+          });
           return snapshot;
         } catch (error) {
           set({ status: 'idle', cloudStatus: 'idle', cloudError: messageOf(error) });
@@ -353,20 +363,30 @@ export function createProjectStore(
       async syncCloud() {
         if (get().pendingNodeConfigurationId) {
           set({ cloudError: 'Save or discard the pending node configuration before syncing.' });
-          return false;
+          return null;
         }
-        if (!options.cloud || !(await flushLocalSave())) return false;
+        if (!options.cloud || !(await flushLocalSave())) return null;
         const startingSession = get().session;
-        if (!startingSession) return false;
+        if (!startingSession) return null;
         set({ cloudStatus: 'syncing', cloudError: null, error: null });
         try {
-          const synced = await options.cloud.sync(startingSession.snapshot.localId);
+          const result = await options.cloud.sync(startingSession.snapshot.localId);
+          if (result.kind === 'merge-required') {
+            set({
+              activeMerge: result.session,
+              cloudStatus: 'idle',
+              cloudError: 'Local and cloud changes require review before either side is updated.',
+            });
+            return result;
+          }
+          const synced = result.snapshot;
           set((state) => {
             if (!state.session || state.session.snapshot.localId !== synced.localId) {
               return {
                 recentProjects: addRecent(state.recentProjects, synced),
                 cloudStatus: 'idle',
                 cloudError: syncNotice(synced),
+                activeMerge: null,
               };
             }
             const session = {
@@ -378,9 +398,10 @@ export function createProjectStore(
               recentProjects: addRecent(state.recentProjects, session.snapshot),
               cloudStatus: 'idle',
               cloudError: syncNotice(synced),
+              activeMerge: null,
             };
           });
-          return true;
+          return result;
         } catch (error) {
           const message = messageOf(error);
           set({ cloudStatus: 'idle', cloudError: message });
@@ -399,7 +420,7 @@ export function createProjectStore(
           } catch {
             // Preserve the original cloud failure and the current editor working copy.
           }
-          return false;
+          return null;
         }
       },
       async updateFromCloud() {
@@ -466,7 +487,14 @@ export function createProjectStore(
             if (current.draftState.baseRemoteName === null) {
               await options.cloud.update(projectId, input, localId);
             }
-            const synced = await options.cloud.sync(localId);
+            const syncResult = await options.cloud.sync(localId);
+            if (syncResult.kind === 'merge-required') {
+              set({ activeMerge: syncResult.session });
+              throw new Error(
+                'Cloud changes require merge review before updating project details.',
+              );
+            }
+            const synced = syncResult.snapshot;
             set((state) => {
               const session =
                 state.session?.snapshot.localId === localId

@@ -51,6 +51,7 @@ import {
 } from '@presentation/features/android-inspector/CoordinatePicker';
 import { NodeIcon } from '@presentation/features/workflow-editor/node-icons';
 import { SchemaValueField } from '@presentation/features/workflow-editor/SchemaValueField';
+import { switchOperatorLabel } from '@presentation/features/workflow-editor/switch-presentation';
 import { useEditorStore } from '@presentation/stores/editor-store';
 
 interface NodeConfigurationInspectorProps {
@@ -204,6 +205,10 @@ function ConfiguredInspector(props: {
     );
     const bindings = { ...draft.bindings };
     if (operator.operandCount === 0) delete bindings[ruleId];
+    if (operator.operandCount === 1 && !bindings[ruleId]) {
+      const kind = preferredBindingKind(definition.switch.operand);
+      if (kind) bindings[ruleId] = defaultBindingFor(definition.switch.operand, kind);
+    }
     updateSwitchRules(rules, bindings);
   };
   const deleteSwitchRule = (ruleId: string) => {
@@ -265,7 +270,18 @@ function ConfiguredInspector(props: {
         ([name]) => !(definition.switch && name === 'rules'),
       )
     : [];
-  const bindingFields = Object.entries(draft.bindingInputs);
+  const bindingFields = definition.switch ? [] : Object.entries(draft.bindingInputs);
+  const switchValueInput = definition.switch ? draft.bindingInputs.value : undefined;
+  const connectedTargetFor = (port: string) => {
+    const edge = workflow.edges.find(
+      (candidate) => candidate.sourceNodeId === node.id && candidate.sourcePort === port,
+    );
+    if (!edge) return null;
+    const target = workflow.nodes.find((candidate) => candidate.id === edge.targetNodeId);
+    if (!target) return 'Unknown node';
+    const targetDefinition = catalog.find((candidate) => candidate.type === target.type);
+    return target.editor.name?.trim() || targetDefinition?.displayName || target.type;
+  };
   const coordinateSpec = coordinateTargetSpec(draft.config.targetMode, draft.bindingInputs);
   const selectorSpec = selectorTargetSpec(draft.config.targetMode, draft.bindingInputs);
   const packageSpec = packageTargetSpec(definition.type, draft.bindingInputs);
@@ -510,43 +526,78 @@ function ConfiguredInspector(props: {
           {definition.switch ? (
             <InspectorSection
               icon={GitBranch}
-              title="Routing rules"
-              description="Rules are evaluated from top to bottom. Each rule creates one output branch."
+              title="Switch routing"
+              description="Compare one value, then continue through the first matching branch."
               badge={switchRules(draft.config).length}
             >
-              <div className="space-y-2.5">
+              <div className="rounded-xl border border-border bg-background/45 p-3">
+                <div className="mb-3 flex items-start gap-2.5">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                    <Zap className="size-3.5" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-semibold text-foreground">Value to compare</p>
+                    <p className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
+                      This can be a literal, workflow input, previous node output, or variable.
+                    </p>
+                  </div>
+                </div>
+                {switchValueInput ? (
+                  <BindingSourceField
+                    id="switch-value"
+                    input={{ ...switchValueInput, name: 'Value to compare' }}
+                    binding={draft.bindings.value}
+                    workflow={workflow}
+                    workflowInputSchema={draftWorkflowInputSchema}
+                    consumerNodeId={node.id}
+                    catalog={catalog}
+                    errors={schemaIssues('binding', 'value')}
+                    onChange={(binding) => update(setDraftBinding(draft, 'value', binding))}
+                    onCreateWorkflowInput={(workflowInput: WorkflowInputField) => {
+                      setPendingWorkflowInputSchema(
+                        addWorkflowInputField(draftWorkflowInputSchema, workflowInput),
+                      );
+                      update(
+                        setDraftBinding(draft, 'value', {
+                          kind: 'WORKFLOW_INPUT',
+                          inputName: workflowInput.name,
+                        }),
+                      );
+                    }}
+                  />
+                ) : (
+                  <p className="text-[11px] text-destructive">
+                    The current catalog does not define the Switch value input.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 px-0.5">
+                <span className="h-px flex-1 bg-border" />
+                <span className="text-[10px] font-medium text-muted-foreground">
+                  First match wins
+                </span>
+                <span className="h-px flex-1 bg-border" />
+              </div>
+
+              <div className="space-y-3">
                 {switchRules(draft.config).map((rule, index, rules) => {
                   const operator = definition.switch!.operators.find(
                     ({ value }) => value === rule.operator,
                   );
+                  const connectedTarget = connectedTargetFor(rule.id);
                   return (
                     <div
                       key={rule.id}
-                      className="overflow-hidden rounded-lg bg-background/45 shadow-[0_8px_24px_-22px_rgba(0,0,0,0.95)]"
+                      className="overflow-hidden rounded-xl border border-border bg-background/45"
                     >
-                      <div className="flex items-center gap-2 bg-accent/20 px-2.5 py-2">
-                        <span className="grid size-5 shrink-0 place-items-center rounded-full bg-primary/10 font-mono text-[9px] font-semibold text-primary">
-                          {index + 1}
+                      <div className="flex items-center gap-2 border-b border-border bg-accent/15 px-3 py-2.5">
+                        <span className="inline-flex min-w-0 flex-1 items-center gap-2 text-xs font-semibold text-foreground">
+                          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary/10 text-[10px] text-primary">
+                            {index + 1}
+                          </span>
+                          Branch {index + 1}
                         </span>
-                        <select
-                          aria-label={`Rule ${index + 1} operator`}
-                          value={rule.operator}
-                          onChange={(event) => changeSwitchOperator(rule.id, event.target.value)}
-                          className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-primary"
-                        >
-                          {definition
-                            .switch!.operators.filter(
-                              (option) =>
-                                option.value === rule.operator ||
-                                !switchLiteralType ||
-                                option.supportedTypes.includes(switchLiteralType),
-                            )
-                            .map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.value}
-                              </option>
-                            ))}
-                        </select>
                         <div className="flex items-center gap-0.5">
                           <button
                             type="button"
@@ -589,11 +640,33 @@ function ConfiguredInspector(props: {
                           </button>
                         </div>
                       </div>
-                      <div className="space-y-2 p-2.5">
+                      <div className="space-y-3 p-3">
+                        <label className="block space-y-1.5 text-[10px] font-medium text-muted-foreground">
+                          Condition
+                          <select
+                            aria-label={`Branch ${index + 1} condition`}
+                            value={rule.operator}
+                            onChange={(event) => changeSwitchOperator(rule.id, event.target.value)}
+                            className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs text-foreground outline-none focus:border-primary"
+                          >
+                            {definition
+                              .switch!.operators.filter(
+                                (option) =>
+                                  option.value === rule.operator ||
+                                  !switchLiteralType ||
+                                  option.supportedTypes.includes(switchLiteralType),
+                              )
+                              .map((option) => (
+                                <option key={option.value} value={option.value}>
+                                  {switchOperatorLabel(option.value)}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
                         {operator?.operandCount === 1 ? (
                           <BindingSourceField
                             id={`switch-${rule.id}`}
-                            input={{ ...definition.switch!.operand, name: 'Operand' }}
+                            input={{ ...definition.switch!.operand, name: 'Compare with' }}
                             binding={draft.bindings[rule.id]}
                             workflow={workflow}
                             workflowInputSchema={draftWorkflowInputSchema}
@@ -614,26 +687,52 @@ function ConfiguredInspector(props: {
                             }}
                           />
                         ) : (
-                          <p className="text-[10px] text-muted-foreground">
-                            This operator does not require an operand.
+                          <p className="rounded-md bg-secondary/65 px-2.5 py-2 text-[10px] leading-4 text-muted-foreground">
+                            “{switchOperatorLabel(rule.operator)}” checks the value directly; no
+                            comparison value is needed.
                           </p>
                         )}
-                        <p className="truncate font-mono text-[9px] text-muted-foreground/70">
-                          Branch port · {rule.id.slice(0, 8)}
-                        </p>
+                        <div
+                          className={`flex items-center gap-2 rounded-md px-2.5 py-2 text-[10px] ${
+                            connectedTarget
+                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-warning/10 text-warning'
+                          }`}
+                        >
+                          <GitBranch className="size-3.5 shrink-0" />
+                          <span className="min-w-0 flex-1 truncate">
+                            {connectedTarget
+                              ? `Continues to ${connectedTarget}`
+                              : `Branch ${index + 1} is not connected on the canvas`}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   );
                 })}
               </div>
+
+              <div className="flex items-center gap-2 rounded-xl border border-dashed border-border bg-background/25 px-3 py-2.5">
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-[10px] font-semibold text-muted-foreground">
+                  D
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-foreground">Default branch</p>
+                  <p className="truncate text-[10px] text-muted-foreground">
+                    {connectedTargetFor('default')
+                      ? `Continues to ${connectedTargetFor('default')}`
+                      : 'Used when no rule matches · not connected on the canvas'}
+                  </p>
+                </div>
+              </div>
               <Button
                 size="sm"
                 variant="ghost"
-                className="w-full bg-background/25"
+                className="w-full border border-dashed border-border bg-background/25"
                 disabled={switchRules(draft.config).length >= definition.switch.maximumRules}
                 onClick={addSwitchRule}
               >
-                <Plus /> Add rule
+                <Plus /> Add branch
               </Button>
             </InspectorSection>
           ) : null}

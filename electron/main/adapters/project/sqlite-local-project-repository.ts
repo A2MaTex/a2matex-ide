@@ -5,12 +5,16 @@ import {
   type ApplyCloudProjectInput,
   type AcknowledgeRemoteDraftInput,
   type AcknowledgeRemoteMetadataInput,
+  type ApplyMergedProjectInput,
+  type CloudDraftAuthoringPayload,
+  type CompleteMergedSyncInput,
   type CreateLocalProjectInput,
   type LocalDraftArtifacts,
   type LocalProjectDraftState,
   type LocalProjectRepository,
   type LocalProjectSnapshot,
   type LocalProjectSyncStatus,
+  type ProjectCloudDraftBaseline,
   type ReplaceLocalFromCloudInput,
   type SaveLocalProjectInput,
   type SaveRuntimeCompilationInput,
@@ -23,6 +27,7 @@ import {
   decodeWorkflowDocument,
   encodeWorkflowDocument,
 } from '@domain/project/workflow-persistence';
+import { validateWorkflowMergePayload } from '@domain/project/workflow-merge-validation';
 import {
   LOCAL_PROJECT_NAME_NORMALIZATION_VERSION,
   normalizeProjectName,
@@ -63,6 +68,16 @@ interface ProjectRow {
 interface WorkflowRow {
   document_json: string;
   workflow_path: string;
+}
+
+interface CloudDraftBaselineRow {
+  captured_at: string;
+  content_hash: string;
+  editor_graph_json: string;
+  input_schema_json: string;
+  local_id: string;
+  remote_saved_at: string;
+  remote_version: number;
 }
 
 const DEFAULT_WORKFLOW_INPUT_SCHEMA = {
@@ -270,6 +285,78 @@ function writeWorkflows(
   }
 }
 
+function parseAuthoringPayload(payload: CloudDraftAuthoringPayload): CloudDraftAuthoringPayload {
+  const parsed: CloudDraftAuthoringPayload = {
+    editorGraph: parseStoredJson(
+      serializeJson(encodeWorkflowDocument(decodeWorkflowDocument(payload.editorGraph))),
+    ) as CloudDraftAuthoringPayload['editorGraph'],
+    inputSchema: objectValueSchema.parse(
+      payload.inputSchema,
+    ) as CloudDraftAuthoringPayload['inputSchema'],
+  };
+  const diagnostics = validateWorkflowMergePayload(parsed);
+  if (diagnostics.length > 0) {
+    throw new TypeError(`Cloud authoring payload is invalid: ${diagnostics[0]!.code}`);
+  }
+  return parsed;
+}
+
+function writeCloudDraftBaseline(
+  database: DatabaseSync,
+  input: {
+    capturedAt: string;
+    contentHash: string;
+    localId: string;
+    payload: CloudDraftAuthoringPayload;
+    remoteSavedAt: string;
+    remoteVersion: number;
+  },
+) {
+  const payload = parseAuthoringPayload(input.payload);
+  database
+    .prepare(
+      `INSERT INTO project_cloud_draft_baselines (
+         local_id, remote_version, content_hash, editor_graph_json,
+         input_schema_json, remote_saved_at, captured_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (local_id) DO UPDATE SET
+         remote_version = excluded.remote_version,
+         content_hash = excluded.content_hash,
+         editor_graph_json = excluded.editor_graph_json,
+         input_schema_json = excluded.input_schema_json,
+         remote_saved_at = excluded.remote_saved_at,
+         captured_at = excluded.captured_at`,
+    )
+    .run(
+      input.localId,
+      input.remoteVersion,
+      requireIdentifier(input.contentHash, 'contentHash'),
+      serializeJson(payload.editorGraph),
+      serializeJson(payload.inputSchema),
+      requireIdentifier(input.remoteSavedAt, 'remoteSavedAt'),
+      requireIdentifier(input.capturedAt, 'capturedAt'),
+    );
+}
+
+function parseCloudDraftBaseline(row: CloudDraftBaselineRow): ProjectCloudDraftBaseline {
+  const payload = parseAuthoringPayload({
+    editorGraph: parseStoredJson(
+      row.editor_graph_json,
+    ) as CloudDraftAuthoringPayload['editorGraph'],
+    inputSchema: parseStoredJson(
+      row.input_schema_json,
+    ) as CloudDraftAuthoringPayload['inputSchema'],
+  });
+  return {
+    ...payload,
+    capturedAt: row.captured_at,
+    contentHash: row.content_hash,
+    localId: row.local_id,
+    remoteSavedAt: row.remote_saved_at,
+    remoteVersion: row.remote_version,
+  };
+}
+
 export class SqliteLocalProjectRepository implements LocalProjectRepository {
   constructor(
     private readonly database: DatabaseSync,
@@ -296,6 +383,241 @@ export class SqliteLocalProjectRepository implements LocalProjectRepository {
           }
           operation(current);
           return readProject(this.database, scope, id)!;
+        });
+      } catch (error) {
+        return mapWriteError(error);
+      }
+    });
+  }
+
+  async applyMergedProject(input: ApplyMergedProjectInput): Promise<LocalProjectSnapshot> {
+    const accountScope = requireIdentifier(input.accountScope, 'accountScope');
+    const localId = requireIdentifier(input.localId, 'localId');
+    const sessionId = requireIdentifier(input.sessionId, 'sessionId');
+    if (!Number.isSafeInteger(input.expectedLocalRevision) || input.expectedLocalRevision < 0) {
+      throw new TypeError('expectedLocalRevision must be a non-negative safe integer');
+    }
+    return this.writes.run(projectKey(accountScope, localId), () => {
+      try {
+        const payload = parseAuthoringPayload(input.payload);
+        const mergedWorkflow = decodeWorkflowDocument(payload.editorGraph);
+        const name = requireIdentifier(input.metadata.name, 'name');
+        if (name.length > 255 || (input.metadata.description?.length ?? 0) > 4_000) {
+          throw new TypeError('Merged project metadata exceeds its supported size');
+        }
+        return withImmediateTransaction(this.database, () => {
+          const current = readProject(this.database, accountScope, localId);
+          if (!current) {
+            throw new LocalProjectPersistenceError(
+              'PROJECT_NOT_FOUND',
+              `Local project ${localId} was not found`,
+            );
+          }
+          const mergeSession = this.database
+            .prepare(
+              `SELECT status, local_revision
+               FROM project_merge_sessions
+               WHERE id = ? AND local_id = ?`,
+            )
+            .get(sessionId, localId) as { local_revision: number; status: string } | undefined;
+          if (
+            !mergeSession ||
+            mergeSession.status !== 'ready' ||
+            mergeSession.local_revision !== input.expectedLocalRevision ||
+            current.draftState.localRevision !== input.expectedLocalRevision
+          ) {
+            if (mergeSession) {
+              this.database
+                .prepare(
+                  `UPDATE project_merge_sessions SET status = 'stale', updated_at = ? WHERE id = ?`,
+                )
+                .run(this.now(), sessionId);
+            }
+            throw new LocalProjectPersistenceError(
+              'LOCAL_REVISION_CONFLICT',
+              'The local project changed while the merge was being reviewed',
+              true,
+            );
+          }
+
+          const entryWorkflow = current.document.manifest.entryWorkflow;
+          const document = projectDocumentSchema.parse({
+            ...current.document,
+            manifest: {
+              ...current.document.manifest,
+              name,
+              ...(input.metadata.description
+                ? { description: input.metadata.description }
+                : { description: undefined }),
+            },
+            workflows: {
+              ...current.document.workflows,
+              [entryWorkflow]: mergedWorkflow,
+            },
+          });
+          const timestamp = this.now();
+          const localRevision = current.draftState.localRevision + 1;
+          const sourceChanged =
+            !entryEditorGraphEqual(current.document, document) ||
+            serializeJson(current.draftState.inputSchema) !== serializeJson(payload.inputSchema);
+          const metadataChanged =
+            current.document.manifest.name !== document.manifest.name ||
+            (current.document.manifest.description ?? null) !==
+              (document.manifest.description ?? null);
+          const sourceRevision = current.draftState.sourceRevision + (sourceChanged ? 1 : 0);
+          const metadataRevision = current.draftState.metadataRevision + (metadataChanged ? 1 : 0);
+
+          this.database
+            .prepare(
+              `UPDATE projects
+               SET name = ?, normalized_name = ?, description = ?, manifest_json = ?, updated_at = ?
+               WHERE account_scope = ? AND local_id = ?`,
+            )
+            .run(
+              document.manifest.name,
+              normalizeProjectName(document.manifest.name),
+              document.manifest.description ?? null,
+              serializeJson(document.manifest),
+              timestamp,
+              accountScope,
+              localId,
+            );
+          this.database
+            .prepare(
+              `UPDATE workflow_documents
+               SET schema_version = ?, document_json = ?, updated_at = ?
+               WHERE local_id = ? AND workflow_path = ?`,
+            )
+            .run(
+              mergedWorkflow.schemaVersion,
+              serializeJson(encodeWorkflowDocument(mergedWorkflow)),
+              timestamp,
+              localId,
+              entryWorkflow,
+            );
+          this.database
+            .prepare(
+              `UPDATE project_draft_state
+               SET local_revision = ?, metadata_revision = ?, sync_status = 'local-ahead',
+                   input_schema_json = ?,
+                   runtime_ir_json = CASE WHEN ? THEN NULL ELSE runtime_ir_json END,
+                   validation_summary_json = CASE WHEN ? THEN '{}' ELSE validation_summary_json END,
+                   source_revision = ?,
+                   runtime_ir_source_revision = CASE WHEN ? THEN NULL ELSE runtime_ir_source_revision END,
+                   validation_source_revision = CASE WHEN ? THEN NULL ELSE validation_source_revision END,
+                   runtime_ir_workflow_path = CASE WHEN ? THEN NULL ELSE runtime_ir_workflow_path END
+               WHERE local_id = ?`,
+            )
+            .run(
+              localRevision,
+              metadataRevision,
+              serializeJson(payload.inputSchema),
+              sourceChanged ? 1 : 0,
+              sourceChanged ? 1 : 0,
+              sourceRevision,
+              sourceChanged ? 1 : 0,
+              sourceChanged ? 1 : 0,
+              sourceChanged ? 1 : 0,
+              localId,
+            );
+          this.database
+            .prepare(
+              `UPDATE project_merge_sessions
+               SET status = 'saved-local', saved_local_revision = ?,
+                   saved_metadata_revision = ?, updated_at = ?
+               WHERE id = ?`,
+            )
+            .run(localRevision, metadataRevision, timestamp, sessionId);
+          return readProject(this.database, accountScope, localId)!;
+        });
+      } catch (error) {
+        return mapWriteError(error);
+      }
+    });
+  }
+
+  async completeMergedSync(input: CompleteMergedSyncInput): Promise<LocalProjectSnapshot> {
+    const accountScope = requireIdentifier(input.accountScope, 'accountScope');
+    const localId = requireIdentifier(input.localId, 'localId');
+    const sessionId = requireIdentifier(input.sessionId, 'sessionId');
+    if (!Number.isSafeInteger(input.remoteVersion) || input.remoteVersion < 1) {
+      throw new TypeError('remoteVersion must be a positive safe integer');
+    }
+    return this.writes.run(projectKey(accountScope, localId), () => {
+      try {
+        return withImmediateTransaction(this.database, () => {
+          const current = readProject(this.database, accountScope, localId);
+          if (!current) {
+            throw new LocalProjectPersistenceError(
+              'PROJECT_NOT_FOUND',
+              `Local project ${localId} was not found`,
+            );
+          }
+          const mergeSession = this.database
+            .prepare(
+              `SELECT status, saved_local_revision, saved_metadata_revision
+               FROM project_merge_sessions
+               WHERE id = ? AND local_id = ?`,
+            )
+            .get(sessionId, localId) as
+            | {
+                saved_local_revision: number | null;
+                saved_metadata_revision: number | null;
+                status: string;
+              }
+            | undefined;
+          if (
+            !mergeSession ||
+            mergeSession.status !== 'syncing' ||
+            mergeSession.saved_local_revision === null ||
+            mergeSession.saved_metadata_revision === null
+          ) {
+            throw new LocalProjectPersistenceError(
+              'TRANSACTION_FAILED',
+              'The merge session is not ready to complete cloud sync',
+            );
+          }
+          const timestamp = this.now();
+          const clean =
+            current.draftState.localRevision === mergeSession.saved_local_revision &&
+            current.draftState.metadataRevision === mergeSession.saved_metadata_revision;
+          this.database
+            .prepare(
+              `UPDATE project_draft_state
+               SET metadata_synced_revision = ?, base_remote_name = ?,
+                   base_remote_description = ?, base_remote_version = ?,
+                   observed_remote_version = ?, last_synced_local_revision = ?,
+                   content_hash = ?, remote_saved_at = ?, sync_status = ?
+               WHERE local_id = ?`,
+            )
+            .run(
+              mergeSession.saved_metadata_revision,
+              requireIdentifier(input.acceptedMetadata.name, 'acceptedMetadata.name'),
+              input.acceptedMetadata.description,
+              input.remoteVersion,
+              input.remoteVersion,
+              mergeSession.saved_local_revision,
+              requireIdentifier(input.contentHash, 'contentHash'),
+              requireIdentifier(input.remoteSavedAt, 'remoteSavedAt'),
+              clean ? 'synced' : 'local-ahead',
+              localId,
+            );
+          writeCloudDraftBaseline(this.database, {
+            capturedAt: timestamp,
+            contentHash: input.contentHash,
+            localId,
+            payload: input.acceptedPayload,
+            remoteSavedAt: input.remoteSavedAt,
+            remoteVersion: input.remoteVersion,
+          });
+          this.database
+            .prepare(
+              `UPDATE project_merge_sessions
+               SET status = 'completed', updated_at = ?
+               WHERE id = ? AND status = 'syncing'`,
+            )
+            .run(timestamp, sessionId);
+          return readProject(this.database, accountScope, localId)!;
         });
       } catch (error) {
         return mapWriteError(error);
@@ -378,6 +700,14 @@ export class SqliteLocalProjectRepository implements LocalProjectRepository {
           clean ? 'synced' : 'local-ahead',
           current.localId,
         );
+      writeCloudDraftBaseline(this.database, {
+        capturedAt: this.now(),
+        contentHash: input.contentHash,
+        localId: current.localId,
+        payload: input.acceptedPayload,
+        remoteSavedAt: input.remoteSavedAt,
+        remoteVersion: input.remoteVersion,
+      });
     });
   }
 
@@ -482,6 +812,35 @@ export class SqliteLocalProjectRepository implements LocalProjectRepository {
     return row ? parseProjectSnapshot(this.database, row) : null;
   }
 
+  async getCloudDraftBaseline(
+    accountScope: string,
+    localId: string,
+  ): Promise<ProjectCloudDraftBaseline | null> {
+    const row = this.database
+      .prepare(
+        `SELECT b.local_id, b.remote_version, b.content_hash, b.editor_graph_json,
+                b.input_schema_json, b.remote_saved_at, b.captured_at
+         FROM project_cloud_draft_baselines b
+         INNER JOIN projects p ON p.local_id = b.local_id
+         WHERE p.account_scope = ? AND b.local_id = ?`,
+      )
+      .get(
+        requireIdentifier(accountScope, 'accountScope'),
+        requireIdentifier(localId, 'localId'),
+      ) as CloudDraftBaselineRow | undefined;
+    if (!row) return null;
+    try {
+      return parseCloudDraftBaseline(row);
+    } catch (error) {
+      throw new LocalProjectPersistenceError(
+        'CORRUPTED_LOCAL_DATA',
+        `Cloud draft baseline for local project ${localId} is invalid`,
+        false,
+        { cause: error },
+      );
+    }
+  }
+
   async list(accountScope: string): Promise<LocalProjectSnapshot[]> {
     const normalizedScope = requireIdentifier(accountScope, 'accountScope');
     const rows = this.database
@@ -547,6 +906,22 @@ export class SqliteLocalProjectRepository implements LocalProjectRepository {
               input.artifacts.runtimeIr === null ? null : serializeJson(input.artifacts.runtimeIr),
               serializeJson(input.artifacts.validationSummary),
             );
+          if (input.remoteVersion !== null) {
+            if (!input.contentHash || !input.remoteSavedAt || !input.acceptedPayload) {
+              throw new LocalProjectPersistenceError(
+                'TRANSACTION_FAILED',
+                'A complete cloud draft baseline is required when materializing a cloud draft',
+              );
+            }
+            writeCloudDraftBaseline(this.database, {
+              capturedAt: timestamp,
+              contentHash: input.contentHash,
+              localId,
+              payload: input.acceptedPayload,
+              remoteSavedAt: input.remoteSavedAt,
+              remoteVersion: input.remoteVersion,
+            });
+          }
           return readProject(this.database, accountScope, localId)!;
         });
       } catch (error) {
@@ -588,6 +963,12 @@ export class SqliteLocalProjectRepository implements LocalProjectRepository {
             throw new LocalProjectPersistenceError(
               'TRANSACTION_FAILED',
               'A remote draft baseline is required when replacing a local project',
+            );
+          }
+          if (!input.acceptedPayload) {
+            throw new LocalProjectPersistenceError(
+              'TRANSACTION_FAILED',
+              'An accepted cloud authoring payload is required when replacing a local project',
             );
           }
 
@@ -650,6 +1031,14 @@ export class SqliteLocalProjectRepository implements LocalProjectRepository {
               sourceRevision,
               localId,
             );
+          writeCloudDraftBaseline(this.database, {
+            capturedAt: timestamp,
+            contentHash: input.contentHash,
+            localId,
+            payload: input.acceptedPayload,
+            remoteSavedAt: input.remoteSavedAt,
+            remoteVersion: input.remoteVersion,
+          });
           return readProject(this.database, accountScope, localId)!;
         });
       } catch (error) {

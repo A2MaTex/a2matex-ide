@@ -74,6 +74,16 @@ export function ProjectHomePage() {
   const handleRecent = async (localId: string) => {
     const snapshot = await open(localId);
     if (snapshot) {
+      const activeMerge = projectStore.getState().activeMerge;
+      if (activeMerge) {
+        navigate(
+          URL.ProjectMerge.replace(':localId', activeMerge.localId).replace(
+            ':sessionId',
+            activeMerge.id,
+          ),
+        );
+        return;
+      }
       toast.success('Project opened', { description: snapshot.document.manifest.name });
       enterWorkspace(snapshot.localId);
       return;

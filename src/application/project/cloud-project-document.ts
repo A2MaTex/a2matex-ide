@@ -1,4 +1,5 @@
 import type {
+  CloudDraftAuthoringPayload,
   LocalDraftArtifacts,
   LocalProjectSnapshot,
 } from '@application/project/local-project-repository';
@@ -11,7 +12,10 @@ import type {
 import { createEmptyProjectDocument } from '@domain/project/project-factory';
 import type { ProjectDocument } from '@domain/project/project';
 import { projectDocumentSchema } from '@domain/project/project-schema';
-import { decodeWorkflowDocument } from '@domain/project/workflow-persistence';
+import {
+  decodeWorkflowDocument,
+  encodeWorkflowDocument,
+} from '@domain/project/workflow-persistence';
 import type { JsonValue } from '@shared/types/json-value';
 import { toRuntimeEditorGraph } from '@application/runtime/to-runtime-editor-graph';
 
@@ -76,6 +80,40 @@ export function createCloudDraftPayload(
     validationSummary: validationCacheIsFresh
       ? jsonObject(draftState.validationSummary, 'validationSummary')
       : {},
+  };
+}
+
+export function cloudDraftAuthoringPayload(
+  value: Pick<CloudProjectDraft | CloudProjectDraftPayload, 'editorGraph' | 'inputSchema'>,
+): CloudDraftAuthoringPayload {
+  const cloudGraph = copyAsJsonObject(value.editorGraph, 'editorGraph');
+  const workflows = cloudGraph.workflows;
+  let entryGraph: JsonValue = cloudGraph;
+  if (workflows !== undefined) {
+    const workflowMap = jsonObject(workflows, 'editorGraph.workflows');
+    const workflowPaths = Object.keys(workflowMap);
+    const entryWorkflow =
+      typeof cloudGraph.entryWorkflow === 'string'
+        ? cloudGraph.entryWorkflow
+        : workflowMap['workflows/main.json'] !== undefined
+          ? 'workflows/main.json'
+          : workflowPaths.length === 1
+            ? workflowPaths[0]
+            : undefined;
+    if (!entryWorkflow || workflowMap[entryWorkflow] === undefined) {
+      throw new CloudProjectDocumentError(
+        'invalid',
+        'Legacy cloud draft does not identify a valid entry workflow.',
+      );
+    }
+    entryGraph = workflowMap[entryWorkflow];
+  }
+  return {
+    editorGraph: copyAsJsonObject(
+      encodeWorkflowDocument(decodeWorkflowDocument(entryGraph)),
+      'editorGraph',
+    ),
+    inputSchema: copyAsJsonObject(value.inputSchema, 'inputSchema'),
   };
 }
 
@@ -195,6 +233,16 @@ function canonicalJson(value: JsonValue): string {
     .sort()
     .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key]!)}`)
     .join(',')}}`;
+}
+
+export function authoringPayloadsEqual(
+  left: CloudDraftAuthoringPayload,
+  right: CloudDraftAuthoringPayload,
+) {
+  return (
+    canonicalJson(left.editorGraph) === canonicalJson(right.editorGraph) &&
+    canonicalJson(left.inputSchema) === canonicalJson(right.inputSchema)
+  );
 }
 
 export function draftMatchesPayload(draft: CloudProjectDraft, payload: CloudProjectDraftPayload) {

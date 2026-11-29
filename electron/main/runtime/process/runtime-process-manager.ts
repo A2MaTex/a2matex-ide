@@ -259,15 +259,11 @@ export class RuntimeProcessManager {
       let ready: Readable;
       const commonArguments = [`--listen-address=127.0.0.1:${port}`, '--log-level=warn'];
       if (process.platform === 'win32') {
-        child = spawn(
-          executable,
-          ['--owner-command-pipe=0', '--owner-ready-pipe=1', ...commonArguments],
-          {
-            shell: false,
-            stdio: ['pipe', 'pipe', 'ignore'],
-            windowsHide: true,
-          },
-        );
+        child = spawn(executable, ['--owner-stdio', ...commonArguments], {
+          shell: false,
+          stdio: ['pipe', 'pipe', 'ignore'],
+          windowsHide: true,
+        });
         if (!child.stdin || !child.stdout) {
           throw new RuntimeError(
             'RUNTIME_START_FAILED',

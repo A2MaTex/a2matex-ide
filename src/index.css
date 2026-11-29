@@ -259,6 +259,18 @@ a {
   --hatch: #f1f1f1;
   --on-status: #ffffff;
   --backdrop: rgb(31 31 31 / 28%);
+  --merge-code-bg: #ffffff;
+  --merge-code-header: #f8fafd;
+  --merge-code-border: #dadce0;
+  --merge-code-text: #202124;
+  --merge-code-muted: #5f6368;
+  --merge-code-key: #137333;
+  --merge-code-string: #174ea6;
+  --merge-code-number: #b06000;
+  --merge-code-literal: #b3261e;
+  --merge-code-delete: #fce8e6;
+  --merge-code-add: #e6f4ea;
+  --merge-code-gutter: #f1f3f4;
 }
 
 /* Light theme with Google colours. */
@@ -507,6 +519,78 @@ img[src*='full-logo'] {
   box-shadow: 0 1px 3px rgb(60 64 67 / 16%);
   border: 0 !important;
   background: var(--surface) !important;
+}
+
+/* Compact read-only nodes used by the Local/Cloud merge graph comparison. */
+.merge-preview-node {
+  display: flex;
+  width: 148px;
+  height: 40px;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid var(--node-border);
+  border-radius: 9px;
+  background: var(--surface);
+  padding: 6px 10px;
+  color: var(--foreground);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+}
+.merge-preview-node[data-changed='true'] {
+  border-color: color-mix(in srgb, var(--warning) 74%, var(--node-border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 16%, transparent);
+}
+.merge-preview-node[data-resolved='true'] {
+  border-color: color-mix(in srgb, var(--success) 72%, var(--node-border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 14%, transparent);
+}
+.merge-preview-node-icon {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--cat) 26%, var(--surface));
+  border-radius: 7px;
+  line-height: 0;
+}
+.merge-preview-node-icon svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.9;
+}
+.merge-preview-node-label {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.merge-preview-node-type {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 8px;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.merge-preview-canvas .react-flow__edge-path {
+  filter: none;
+}
+.merge-preview-canvas .react-flow__controls {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+}
+.merge-preview-canvas .react-flow__controls button {
+  background: var(--surface) !important;
+  color: var(--foreground) !important;
+  fill: var(--foreground) !important;
+}
+.merge-preview-canvas .react-flow__controls button:hover {
+  background: var(--surface-hover) !important;
 }
 
 /* whole-app restyle to match the n8n-like editor (neutral greys, white panels, sentence case). */
@@ -922,6 +1006,40 @@ body {
   border-radius: 12px 28px 28px 12px;
 }
 
+/* Switch keeps its ordered branch contract visible on the canvas. */
+.workflow-node-card.switch-node-card,
+.workflow-node-card.switch-node-card[data-label-mode='icon'] {
+  width: 270px;
+  min-width: 270px !important;
+  max-width: 320px;
+  height: auto;
+  border-radius: 12px;
+}
+.switch-node-card .switch-node-header {
+  min-height: 56px;
+}
+.switch-node-card[data-label-mode='icon'] .switch-node-header {
+  justify-content: flex-start;
+}
+.switch-node-card .switch-node-branches {
+  overflow: hidden;
+  border-radius: 0 0 10px 10px;
+  background: color-mix(in srgb, var(--surface) 92%, var(--secondary));
+}
+.switch-node-card .switch-node-branch {
+  min-height: 40px;
+  cursor: default;
+}
+.switch-node-card .switch-node-branch:hover {
+  background: var(--surface-hover);
+}
+.switch-node-card .switch-node-branch[data-connected='true'] {
+  background: color-mix(in srgb, var(--g-green) 6%, var(--surface));
+}
+.switch-node-card .switch-node-branch .react-flow__handle-right {
+  top: 50% !important;
+}
+
 /* device × node run matrix (Run tab) */
 .run-matrix {
   margin: 4px 16px 16px;
@@ -1111,6 +1229,18 @@ body {
   --hatch: #1d1d1f;
   --on-status: #131314;
   --backdrop: rgb(0 0 0 / 55%);
+  --merge-code-bg: #0d1117;
+  --merge-code-header: #161b22;
+  --merge-code-border: #30363d;
+  --merge-code-text: #c9d1d9;
+  --merge-code-muted: #8b949e;
+  --merge-code-key: #7ee787;
+  --merge-code-string: #a5d6ff;
+  --merge-code-number: #79c0ff;
+  --merge-code-literal: #ff7b72;
+  --merge-code-delete: #3c1418;
+  --merge-code-add: #123a23;
+  --merge-code-gutter: #161b22;
 }
 :root[data-theme='dark'] ::selection {
   background: rgb(138 180 248 / 30%);

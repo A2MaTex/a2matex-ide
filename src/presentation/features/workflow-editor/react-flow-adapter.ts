@@ -12,6 +12,7 @@ import {
 } from '@domain/workflow/node-definition';
 import type { WorkflowIssue } from '@domain/workflow/workflow-validator';
 import type { WorkflowCommand } from '@domain/workflow/workflow-commands';
+import { switchOperatorLabel } from '@presentation/features/workflow-editor/switch-presentation';
 
 export interface AutomationNodeData extends Record<string, unknown> {
   displayName: string;
@@ -82,7 +83,7 @@ export function connectionOutputHandlesFor(
   const switchLabels = new Map(
     switchRules(node?.config ?? {}).map((rule, index) => [
       rule.id,
-      `Rule ${index + 1}: ${rule.operator}`,
+      `Branch ${index + 1} · ${switchOperatorLabel(rule.operator)}`,
     ]),
   );
   const ports = node

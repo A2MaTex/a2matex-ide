@@ -18,6 +18,19 @@ export interface LocalDraftArtifacts {
   validationSummary: JsonValue;
 }
 
+export interface CloudDraftAuthoringPayload {
+  editorGraph: { [key: string]: JsonValue };
+  inputSchema: { [key: string]: JsonValue };
+}
+
+export interface ProjectCloudDraftBaseline extends CloudDraftAuthoringPayload {
+  capturedAt: string;
+  contentHash: string;
+  localId: string;
+  remoteSavedAt: string;
+  remoteVersion: number;
+}
+
 export interface LocalProjectDraftState extends LocalDraftArtifacts {
   baseRemoteDescription: string | null;
   baseRemoteName: string | null;
@@ -73,6 +86,7 @@ export interface SaveRuntimeCompilationInput {
 }
 
 export interface AcknowledgeRemoteDraftInput {
+  acceptedPayload: CloudDraftAuthoringPayload;
   accountScope: string;
   contentHash: string;
   localId: string;
@@ -89,6 +103,26 @@ export interface AcknowledgeRemoteMetadataInput {
   revision: number;
 }
 
+export interface ApplyMergedProjectInput {
+  accountScope: string;
+  expectedLocalRevision: number;
+  localId: string;
+  metadata: { description: string | null; name: string };
+  payload: CloudDraftAuthoringPayload;
+  sessionId: string;
+}
+
+export interface CompleteMergedSyncInput {
+  acceptedMetadata: { description: string | null; name: string };
+  acceptedPayload: CloudDraftAuthoringPayload;
+  accountScope: string;
+  contentHash: string;
+  localId: string;
+  remoteSavedAt: string;
+  remoteVersion: number;
+  sessionId: string;
+}
+
 export interface ApplyCloudProjectInput {
   accountScope: string;
   artifacts: LocalDraftArtifacts;
@@ -100,6 +134,7 @@ export interface ApplyCloudProjectInput {
   remoteProjectId: string;
   remoteSavedAt: string | null;
   remoteVersion: number | null;
+  acceptedPayload: CloudDraftAuthoringPayload | null;
 }
 
 export interface ReplaceLocalFromCloudInput extends ApplyCloudProjectInput {
@@ -107,6 +142,7 @@ export interface ReplaceLocalFromCloudInput extends ApplyCloudProjectInput {
 }
 
 export interface LocalProjectRepository {
+  applyMergedProject(input: ApplyMergedProjectInput): Promise<LocalProjectSnapshot>;
   acknowledgeMetadata(input: AcknowledgeRemoteMetadataInput): Promise<LocalProjectSnapshot>;
   acknowledgeRemoteDraft(input: AcknowledgeRemoteDraftInput): Promise<LocalProjectSnapshot>;
   beginRemoteCreate(accountScope: string, localId: string): Promise<LocalProjectSnapshot>;
@@ -121,11 +157,16 @@ export interface LocalProjectRepository {
     localId: string,
     observedRemoteVersion: number,
   ): Promise<LocalProjectSnapshot>;
+  completeMergedSync(input: CompleteMergedSyncInput): Promise<LocalProjectSnapshot>;
   findById(accountScope: string, localId: string): Promise<LocalProjectSnapshot | null>;
   findByRemoteId(
     accountScope: string,
     remoteProjectId: string,
   ): Promise<LocalProjectSnapshot | null>;
+  getCloudDraftBaseline(
+    accountScope: string,
+    localId: string,
+  ): Promise<ProjectCloudDraftBaseline | null>;
   list(accountScope: string): Promise<LocalProjectSnapshot[]>;
   materializeCloudProject(input: ApplyCloudProjectInput): Promise<LocalProjectSnapshot>;
   save(input: SaveLocalProjectInput): Promise<LocalProjectSnapshot>;

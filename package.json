@@ -24,6 +24,7 @@
     "smoke:runtime": "npm run build:electron && node scripts/smoke-managed-runtime.mjs",
     "typecheck": "tsc -b && tsc -p tsconfig.electron.json --noEmit",
     "test": "vitest run",
+    "test:merge": "vitest run --config vitest.merge.config.ts",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"electron/**/*.{ts,cts}\" \"tests/**/*.{ts,tsx}\" \"*.{js,json,ts}\" \".github/**/*.yml\" --no-error-on-unmatched-pattern",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"electron/**/*.{ts,cts}\" \"tests/**/*.{ts,tsx}\" \"*.{js,json,ts}\" \".github/**/*.yml\" --no-error-on-unmatched-pattern",
     "quality": "npm run format:check && npm run lint && npm run typecheck && npm run build:desktop",

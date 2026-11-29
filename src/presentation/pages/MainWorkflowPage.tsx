@@ -416,12 +416,23 @@ export function MainWorkflowPage() {
   }, [exportProject, projectStore]);
 
   const syncWithToast = useCallback(async () => {
-    if (await syncCloud()) toast.success('Project synced to cloud');
+    const result = await syncCloud();
+    if (result?.kind === 'merge-required') {
+      toast.info('Merge review required', {
+        description: `${result.session.unresolvedConflictCount} conflict(s) require review.`,
+      });
+      navigate(
+        URL.ProjectMerge.replace(':localId', result.session.localId).replace(
+          ':sessionId',
+          result.session.id,
+        ),
+      );
+    } else if (result) toast.success('Project synced to cloud');
     else
       toast.error('Cloud sync failed', {
         description: projectStore.getState().cloudError ?? 'Unable to sync the project.',
       });
-  }, [projectStore, syncCloud]);
+  }, [navigate, projectStore, syncCloud]);
   const execute = useCallback(
     (command: WorkflowCommand, inputSchema?: JsonValue) =>
       workflowPath
