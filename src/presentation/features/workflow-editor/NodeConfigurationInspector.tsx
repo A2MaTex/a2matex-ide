@@ -527,7 +527,7 @@ function ConfiguredInspector(props: {
             <InspectorSection
               icon={GitBranch}
               title="Switch routing"
-              description="Compare one value, then continue through the first matching branch."
+              description="Compare one value and take the first matching branch. Connect a branch back through Switch to repeat; default can lead to End. Use Pause or Cancel to control a running loop."
               badge={switchRules(draft.config).length}
             >
               <div className="rounded-xl border border-border bg-background/45 p-3">

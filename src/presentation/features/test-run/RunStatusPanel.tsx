@@ -282,6 +282,12 @@ export function RunStatusPanel({
               </p>
             </div>
           ) : null}
+          {state.attemptsHistoryTruncated ? (
+            <p role="status" className="mt-3 text-muted-foreground">
+              Older step history has been removed by Runtime retention. Only retained visits are
+              shown.
+            </p>
+          ) : null}
           {state.attemptsError ? (
             <p role="status" className="mt-3 text-warning">
               Node progress refresh failed: {state.attemptsError}

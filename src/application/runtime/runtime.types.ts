@@ -146,6 +146,8 @@ export interface RuntimeNodeAttempt {
 export interface RuntimeNodeAttemptPage {
   attempts: RuntimeNodeAttempt[];
   nextAfterSequence: number | null;
+  historyTruncated: boolean;
+  firstRetainedSequence: number | null;
 }
 
 export type RuntimeExecutionEvent =

@@ -15,6 +15,10 @@ import {
 } from '@domain/workflow/node-definition';
 import { nodeOutputOptions } from '@domain/workflow/binding-options';
 import {
+  terminalConnectionError,
+  uncontrolledCycleEdges,
+} from '@domain/workflow/workflow-topology';
+import {
   createNodeConfigurationDraft,
   validateNodeConfigurationDraft,
 } from '@domain/workflow/node-configuration-draft';
@@ -161,6 +165,10 @@ function validateEdge(
   }
   const sourceDefinition = definitions.get(source.id);
   const targetDefinition = definitions.get(target.id);
+  const terminalError = terminalConnectionError(source, target);
+  if (terminalError) {
+    return [issue(workflow, 'EDGE_TYPE_INCOMPATIBLE', terminalError, { edgeId: edge.id })];
+  }
   if (!sourceDefinition || !targetDefinition) return issues;
   const sourcePorts = connectionOutputsFor(sourceDefinition);
   const targetPorts = connectionInputsFor(targetDefinition);
@@ -186,34 +194,6 @@ function validateEdge(
     );
   }
   return issues;
-}
-
-function cycleNodeIds(workflow: WorkflowDocument) {
-  const outgoing = new Map<string, string[]>();
-  for (const edge of workflow.edges) {
-    const targets = outgoing.get(edge.sourceNodeId) ?? [];
-    targets.push(edge.targetNodeId);
-    outgoing.set(edge.sourceNodeId, targets);
-  }
-  const visiting = new Set<string>();
-  const visited = new Set<string>();
-  const cyclic = new Set<string>();
-  const visit = (nodeId: string) => {
-    if (visiting.has(nodeId)) {
-      cyclic.add(nodeId);
-      return;
-    }
-    if (visited.has(nodeId)) return;
-    visiting.add(nodeId);
-    for (const target of outgoing.get(nodeId) ?? []) {
-      visit(target);
-      if (cyclic.has(target)) cyclic.add(nodeId);
-    }
-    visiting.delete(nodeId);
-    visited.add(nodeId);
-  };
-  workflow.nodes.forEach((node) => visit(node.id));
-  return cyclic;
 }
 
 function validateBindingReferences(
@@ -417,9 +397,14 @@ export function validateWorkflow(
     }
   }
 
-  for (const nodeId of cycleNodeIds(workflow)) {
+  for (const edge of uncontrolledCycleEdges(workflow)) {
     issues.push(
-      issue(workflow, 'GRAPH_CYCLE', 'Control flow contains an unsupported cycle', { nodeId }),
+      issue(
+        workflow,
+        'GRAPH_CYCLE',
+        'Return edges must pass through Switch; self-connections are not allowed',
+        { nodeId: edge.targetNodeId, edgeId: edge.id },
+      ),
     );
   }
 
