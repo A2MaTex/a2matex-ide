@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { objectValueSchema } from '@domain/schema/object-value-schema';
 
-export const DEFAULT_NODE_CATALOG_RUNTIME_VERSION = '0.2.0';
+export const DEFAULT_NODE_CATALOG_RUNTIME_VERSION = '0.3.0';
 
 const semverPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const identifierPattern = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;

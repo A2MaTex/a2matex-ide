@@ -39,6 +39,12 @@ import {
 } from '@application/project/cloud-project-document';
 import type { ProjectRepository, ProjectSnapshot } from '@application/project/project-repository';
 import { toRuntimeEditorGraph } from '@application/runtime/to-runtime-editor-graph';
+import { workflowNodeSchema } from '@domain/project/workflow-document-schema';
+import {
+  configurationCommitPayload,
+  createNodeConfigurationDraft,
+  validateNodeConfigurationDraft,
+} from '@domain/workflow/node-configuration-draft';
 import { createProjectStore } from '@presentation/stores/project-store';
 
 const rule = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -612,15 +618,167 @@ describe('controlled workflow loops', () => {
       expect(current().edges).not.toContainEqual(pending);
       store.getState().redo();
       expect(current().edges).toContainEqual(pending);
+      const bodyDefinition = catalog.find((entry) => entry.type === 'flow.delay')!;
+      const delayDraft = createNodeConfigurationDraft(
+        current().nodes.find((entry) => entry.id === 'body')!,
+        store.getState().session!.workingRevision,
+        bodyDefinition,
+      );
+      const delayCommand = {
+        type: 'node.commitConfiguration' as const,
+        payload: configurationCommitPayload({ ...delayDraft, postDelayMs: 1000 }, bodyDefinition),
+      };
+      expect(
+        store.getState().executeWorkflowCommand(
+          path,
+          {
+            ...delayCommand,
+            payload: { ...delayCommand.payload, baseRevision: delayDraft.baseRevision - 1 },
+          },
+          catalog,
+        ),
+      ).toBe(false);
+      expect(store.getState().executeWorkflowCommand(path, delayCommand, catalog)).toBe(true);
+      expect(current().nodes.find((entry) => entry.id === 'body')!.postDelayMs).toBe(1000);
+      store.getState().undo();
+      expect(current().nodes.find((entry) => entry.id === 'body')!.postDelayMs).toBeUndefined();
+      store.getState().redo();
+      expect(current().nodes.find((entry) => entry.id === 'body')!.postDelayMs).toBe(1000);
       expect(await store.getState().flushLocalSave()).toBe(true);
       const payload = createCloudDraftPayload(saved);
       expect(payload.editorGraph.edges).toEqual(current().edges);
+      expect(payload.editorGraph.nodes).toEqual(toRuntimeEditorGraph(current()).nodes);
+      expect(payload.editorGraph.nodes).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: 'body', postDelayMs: 1000 })]),
+      );
       await store.getState().close();
       await store.getState().open(saved.localId);
       expect(current().edges).toContainEqual(pending);
+      expect(current().nodes.find((entry) => entry.id === 'body')!.postDelayMs).toBe(1000);
       store.getState().discard();
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('node post-delay authoring', () => {
+  const definition = catalog.find((entry) => entry.type === 'flow.delay')!;
+
+  it('accepts optional bounded integers without coercion or default insertion', () => {
+    const source = node('delay', 'flow.delay');
+    expect(workflowNodeSchema.parse(source)).not.toHaveProperty('postDelayMs');
+    for (const value of [0, 1, 1000, 300000]) {
+      expect(workflowNodeSchema.parse({ ...source, postDelayMs: value }).postDelayMs).toBe(value);
+      expect(
+        validateNodeConfigurationDraft(
+          { ...createNodeConfigurationDraft(source, 0, definition), postDelayMs: value },
+          definition,
+        ),
+      ).toEqual([]);
+    }
+    for (const value of [null, '1000', true, -1, 1.5, 300001, Infinity, NaN]) {
+      expect(workflowNodeSchema.safeParse({ ...source, postDelayMs: value }).success).toBe(false);
+      expect(
+        validateNodeConfigurationDraft(
+          { ...createNodeConfigurationDraft(source, 0, definition), postDelayMs: value as number },
+          definition,
+        ),
+      ).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ field: 'postDelayMs', storage: 'execution' }),
+        ]),
+      );
+    }
+  });
+
+  it('commits, resets and duplicates delay without changing bindings or Switch branches', () => {
+    const graph = workflow();
+    const source = graph.nodes.find((entry) => entry.id === 'switch')!;
+    const switchDefinition = catalog.find((entry) => entry.type === source.type)!;
+    const catalogInputs = structuredClone(switchDefinition.bindingInputs);
+    const draft = createNodeConfigurationDraft(source, 0, switchDefinition);
+    const command = {
+      type: 'node.commitConfiguration' as const,
+      payload: configurationCommitPayload({ ...draft, postDelayMs: 1000 }, switchDefinition),
+    };
+    const updated = applyWorkflowCommand(graph, command, catalog);
+    const updatedNode = updated.nodes.find((entry) => entry.id === source.id)!;
+    expect(updatedNode).toEqual({ ...source, postDelayMs: 1000 });
+    expect(updated.edges).toEqual(graph.edges);
+    expect(source.postDelayMs).toBeUndefined();
+    expect(createNodeConfigurationDraft(source, 0, switchDefinition)).toEqual(draft);
+    for (const value of [-1, 0.5, 300001, null, '1000']) {
+      expect(() =>
+        applyWorkflowCommand(
+          updated,
+          { ...command, payload: { ...command.payload, postDelayMs: value as number } },
+          catalog,
+        ),
+      ).toThrow('execution settings');
+    }
+    const duplicated = applyWorkflowCommand(
+      updated,
+      { type: 'node.duplicate', payload: { sourceNodeId: source.id, nodeId: 'copy' } },
+      catalog,
+    );
+    const copy = duplicated.nodes.find((entry) => entry.id === 'copy')!;
+    expect(copy.postDelayMs).toBe(1000);
+    expect(copy.bindings).not.toBe(updatedNode.bindings);
+    const reset = applyWorkflowCommand(
+      updated,
+      {
+        ...command,
+        payload: configurationCommitPayload({ ...draft, postDelayMs: 0 }, switchDefinition),
+      },
+      catalog,
+    );
+    expect(reset.nodes.find((entry) => entry.id === source.id)!.postDelayMs).toBeUndefined();
+    expect(reset.edges).toEqual(graph.edges);
+    const otherRule = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const other = {
+      ...node('other-switch', 'flow.switch'),
+      config: { rules: [{ id: otherRule, operator: 'GT' }] },
+      bindings: {
+        value: { kind: 'LITERAL', value: 2 },
+        [otherRule]: { kind: 'LITERAL', value: 1 },
+      },
+    };
+    applyWorkflowCommand(
+      { ...graph, nodes: [...graph.nodes, other] },
+      {
+        type: 'node.commitConfiguration',
+        payload: configurationCommitPayload(
+          { ...createNodeConfigurationDraft(other, 0, switchDefinition), postDelayMs: 1000 },
+          switchDefinition,
+        ),
+      },
+      catalog,
+    );
+    expect(switchDefinition.bindingInputs).toEqual(catalogInputs);
+    expect(createNodeConfigurationDraft(source, 0, switchDefinition).bindings).toEqual(
+      source.bindings,
+    );
+  });
+
+  it('round-trips the optional policy and omits zero at the shared Runtime boundary', () => {
+    const graph = workflow();
+    const original = JSON.stringify(graph);
+    expect(toRuntimeEditorGraph(graph).nodes).toEqual(graph.nodes);
+    expect(JSON.stringify(graph)).toBe(original);
+    graph.nodes[1]!.postDelayMs = 1000;
+    graph.nodes[2]!.postDelayMs = 0;
+    const reopened = decodeWorkflowDocument(encodeWorkflowDocument(graph));
+    expect(reopened).toEqual(graph);
+    const encoded = toRuntimeEditorGraph(reopened);
+    expect(encoded.nodes).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'switch', postDelayMs: 1000 })]),
+    );
+    const body = (encoded.nodes as Array<Record<string, unknown>>).find(
+      (entry) => entry.id === 'body',
+    )!;
+    expect(body).not.toHaveProperty('postDelayMs');
+    expect(body.config).toEqual({});
+    expect(body.bindings).toEqual(graph.nodes[2]!.bindings);
   });
 });

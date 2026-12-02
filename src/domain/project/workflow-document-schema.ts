@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   CURRENT_WORKFLOW_SCHEMA_VERSION,
+  MAX_NODE_POST_DELAY_MS,
   type WorkflowDocument,
   type WorkflowEdge,
   type WorkflowNode,
@@ -27,6 +28,7 @@ export const workflowNodeSchema = z
       z.object({ kind: z.string().min(1).max(64) }).catchall(jsonValueSchema),
     ),
     timeoutMs: z.number().int().min(1).max(600_000).optional(),
+    postDelayMs: z.number().int().min(0).max(MAX_NODE_POST_DELAY_MS).optional(),
     retryPolicy: z
       .object({
         maxAttempts: z.number().int().min(1).max(3).optional(),
