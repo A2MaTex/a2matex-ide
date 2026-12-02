@@ -1,4 +1,9 @@
-import type { WorkflowDocument, WorkflowEdge, WorkflowNode } from '@domain/project/project';
+import {
+  MAX_NODE_POST_DELAY_MS,
+  type WorkflowDocument,
+  type WorkflowEdge,
+  type WorkflowNode,
+} from '@domain/project/project';
 import { WorkflowCommandError } from '@domain/workflow/workflow-command.error';
 import type { WorkflowCommand } from '@domain/workflow/workflow-command.types';
 import { validateObjectValue } from '@domain/schema/object-value-schema';
@@ -295,6 +300,10 @@ export function applyWorkflowCommand(
         );
       }
       if (
+        (command.payload.postDelayMs !== undefined &&
+          (!Number.isInteger(command.payload.postDelayMs) ||
+            command.payload.postDelayMs < 0 ||
+            command.payload.postDelayMs > MAX_NODE_POST_DELAY_MS)) ||
         (command.payload.timeoutMs !== undefined &&
           (!Number.isInteger(command.payload.timeoutMs) ||
             command.payload.timeoutMs < 1 ||
@@ -337,6 +346,7 @@ export function applyWorkflowCommand(
                 config: structuredClone(command.payload.config),
                 bindings: structuredClone(command.payload.bindings),
                 errorPolicy: command.payload.errorPolicy,
+                postDelayMs: command.payload.postDelayMs || undefined,
                 ...(command.payload.timeoutMs === undefined
                   ? { timeoutMs: undefined }
                   : { timeoutMs: command.payload.timeoutMs }),

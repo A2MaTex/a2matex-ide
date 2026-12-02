@@ -1,4 +1,8 @@
-import type { WorkflowBinding, WorkflowNode } from '@domain/project/project';
+import {
+  MAX_NODE_POST_DELAY_MS,
+  type WorkflowBinding,
+  type WorkflowNode,
+} from '@domain/project/project';
 import {
   emptyObjectValueSchema,
   validateObjectValue,
@@ -30,6 +34,7 @@ export interface NodeConfigurationDraft {
   bindings: Record<string, WorkflowBinding>;
   errorPolicy: WorkflowNode['errorPolicy'];
   timeoutMs?: number;
+  postDelayMs?: number;
   retryPolicy?: WorkflowNode['retryPolicy'];
 }
 
@@ -100,6 +105,7 @@ export function createNodeConfigurationDraft(
     bindings: withBindingDefaults(bindingInputs, bindings),
     errorPolicy: node.errorPolicy,
     ...(node.timeoutMs === undefined ? {} : { timeoutMs: node.timeoutMs }),
+    ...(node.postDelayMs === undefined ? {} : { postDelayMs: node.postDelayMs }),
     ...(node.retryPolicy ? { retryPolicy: structuredClone(node.retryPolicy) } : {}),
   };
 }
@@ -291,6 +297,19 @@ export function validateNodeConfigurationDraft(
   }
 
   if (
+    draft.postDelayMs !== undefined &&
+    (!Number.isInteger(draft.postDelayMs) ||
+      draft.postDelayMs < 0 ||
+      draft.postDelayMs > MAX_NODE_POST_DELAY_MS)
+  ) {
+    issues.push({
+      field: 'postDelayMs',
+      storage: 'execution',
+      code: 'invalid',
+      message: `Enter a whole number from 0 to ${MAX_NODE_POST_DELAY_MS} ms.`,
+    });
+  }
+  if (
     draft.timeoutMs !== undefined &&
     (!Number.isInteger(draft.timeoutMs) || draft.timeoutMs < 1 || draft.timeoutMs > 600_000)
   ) {
@@ -351,6 +370,7 @@ export function configurationCommitPayload(
     bindings: withBindingDefaults(draft.bindingInputs, draft.bindings),
     errorPolicy: draft.errorPolicy,
     ...(draft.timeoutMs === undefined ? {} : { timeoutMs: draft.timeoutMs }),
+    ...(draft.postDelayMs ? { postDelayMs: draft.postDelayMs } : {}),
     ...(retryPolicy && Object.keys(retryPolicy).length > 0
       ? { retryPolicy: structuredClone(retryPolicy) }
       : {}),

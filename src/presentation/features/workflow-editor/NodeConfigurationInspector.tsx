@@ -18,7 +18,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import type { WorkflowDocument, WorkflowNode } from '@domain/project/project';
+import {
+  MAX_NODE_POST_DELAY_MS,
+  type WorkflowDocument,
+  type WorkflowNode,
+} from '@domain/project/project';
 import {
   configurationCommitPayload,
   createNodeConfigurationDraft,
@@ -139,11 +143,25 @@ function ConfiguredInspector(props: {
   const [pendingDraft, setDraft] = useState(committedDraft);
   const [pendingWorkflowInputSchema, setPendingWorkflowInputSchema] = useState(workflowInputSchema);
   const [dirty, setDirty] = useState(false);
+  const [postDelayEdit, setPostDelayEdit] = useState<{ text: string; invalid: boolean } | null>(
+    null,
+  );
   const draft = dirty ? pendingDraft : committedDraft;
   const draftWorkflowInputSchema = dirty ? pendingWorkflowInputSchema : workflowInputSchema;
-  const draftIssues = useMemo(
-    () => validateNodeConfigurationDraft(draft, definition),
-    [definition, draft],
+  const draftIssues = useMemo(() => {
+    const result = validateNodeConfigurationDraft(draft, definition);
+    if (dirty && postDelayEdit?.invalid) {
+      result.push({
+        field: 'postDelayMs',
+        storage: 'execution',
+        code: 'invalid',
+        message: `Enter a whole number from 0 to ${MAX_NODE_POST_DELAY_MS} ms.`,
+      });
+    }
+    return result;
+  }, [definition, draft, dirty, postDelayEdit]);
+  const postDelayIssue = draftIssues.find(
+    (issue) => issue.field === 'postDelayMs' && issue.storage === 'execution',
   );
   const stale = dirty && revision !== draft.baseRevision;
   const switchLiteralValue = draft.bindings.value?.value;
@@ -237,6 +255,7 @@ function ConfiguredInspector(props: {
   };
   const cancel = () => {
     setDraft(committedDraft);
+    setPostDelayEdit(null);
     setPendingWorkflowInputSchema(workflowInputSchema);
     setDirty(false);
     onDirtyChange(null);
@@ -253,6 +272,7 @@ function ConfiguredInspector(props: {
       schemaChanged ? draftWorkflowInputSchema : undefined,
     );
     if (applied) {
+      setPostDelayEdit(null);
       setDirty(false);
       toast.success('Node configuration saved');
     } else {
@@ -774,6 +794,55 @@ function ConfiguredInspector(props: {
               </div>
             ) : null}
 
+            <div className="space-y-1.5">
+              <label htmlFor="node-post-delay" className="block text-xs font-medium">
+                Delay after success
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="node-post-delay"
+                  type="number"
+                  min={0}
+                  max={MAX_NODE_POST_DELAY_MS}
+                  step={1}
+                  value={
+                    dirty && postDelayEdit ? postDelayEdit.text : String(draft.postDelayMs ?? 0)
+                  }
+                  aria-invalid={Boolean(postDelayIssue)}
+                  aria-describedby="node-post-delay-help node-post-delay-error"
+                  onChange={(event) => {
+                    const text = event.target.value;
+                    const value = text === '' ? 0 : Number(text);
+                    const invalid =
+                      event.target.validity.badInput ||
+                      !Number.isInteger(value) ||
+                      value < 0 ||
+                      value > MAX_NODE_POST_DELAY_MS;
+                    setPostDelayEdit({ text, invalid });
+                    update({ ...draft, ...(invalid ? {} : { postDelayMs: value }) });
+                  }}
+                  className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 text-xs outline-none focus:border-primary aria-invalid:border-destructive"
+                />
+                <span className="text-[10px] text-muted-foreground">ms</span>
+              </div>
+              <p id="node-post-delay-help" className="text-[10px] text-muted-foreground">
+                {node.type === 'flow.end'
+                  ? 'End has no next step, so this delay has no effect.'
+                  : node.type === 'flow.delay'
+                    ? 'Added after this node’s own delay. 0 means no extra delay.'
+                    : node.type === 'flow.switch'
+                      ? 'Wait before following the selected branch. 0 means no delay.'
+                      : 'Wait before the next step. 0 means no delay.'}
+              </p>
+              <p
+                id="node-post-delay-error"
+                className="text-[10px] text-destructive"
+                role={postDelayIssue ? 'alert' : undefined}
+              >
+                {postDelayIssue?.message}
+              </p>
+            </div>
+
             <details className="group rounded-lg bg-background/35">
               <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-xs font-medium [&::-webkit-details-marker]:hidden">
                 Execution overrides
@@ -830,7 +899,7 @@ function ConfiguredInspector(props: {
                   ))}
                 </div>
                 {draftIssues
-                  .filter((entry) => entry.storage === 'execution')
+                  .filter((entry) => entry.storage === 'execution' && entry.field !== 'postDelayMs')
                   .map((entry) => (
                     <p
                       key={`${entry.field}-${entry.message}`}

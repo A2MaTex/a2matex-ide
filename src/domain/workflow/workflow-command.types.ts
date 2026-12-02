@@ -28,6 +28,7 @@ export type WorkflowCommand =
         bindings: Record<string, WorkflowBinding>;
         errorPolicy: 'ERROR_BRANCH' | 'STOP';
         timeoutMs?: number;
+        postDelayMs?: number;
         retryPolicy?: { maxAttempts?: number; delayMs?: number };
       };
     }

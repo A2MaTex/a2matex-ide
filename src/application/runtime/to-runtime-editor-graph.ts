@@ -18,6 +18,7 @@ export function toRuntimeEditorGraph(workflow: WorkflowDocument): Record<string,
       errorPolicy: node.errorPolicy,
       editor: cloneJson(node.editor),
       ...(node.timeoutMs === undefined ? {} : { timeoutMs: node.timeoutMs }),
+      ...(node.postDelayMs ? { postDelayMs: node.postDelayMs } : {}),
       ...(node.retryPolicy === undefined ? {} : { retryPolicy: cloneJson(node.retryPolicy) }),
     })),
     edges: workflow.edges.map((edge) => ({

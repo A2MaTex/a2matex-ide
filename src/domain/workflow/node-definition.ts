@@ -172,7 +172,7 @@ export function bindingInputsFor(
   definition: NodeDefinition,
   config: Readonly<Record<string, JsonValue>>,
 ): Record<string, BindingInputDefinition> {
-  if (!definition.targeting) return definition.bindingInputs ?? {};
+  if (!definition.targeting) return { ...definition.bindingInputs };
   const schema = inputSchemaFor(definition, config);
   if (!schema) return {};
   return Object.fromEntries(

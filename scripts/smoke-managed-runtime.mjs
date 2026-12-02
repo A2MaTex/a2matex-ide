@@ -1,4 +1,6 @@
-import { accessSync, constants } from 'node:fs';
+import assert from 'node:assert/strict';
+import { accessSync, constants, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,6 +17,13 @@ const executable = path.join(
 accessSync(executable, process.platform === 'win32' ? constants.F_OK : constants.X_OK);
 const { RuntimeProcessManager } =
   await import('../dist-electron/electron/main/runtime/process/runtime-process-manager.js');
+const { RuntimeHttpClient } =
+  await import('../dist-electron/electron/main/runtime/http/runtime-http-client.js');
+// Managed smoke runs must never open the developer's execution store.
+const store = mkdtempSync(path.join(tmpdir(), 'a2matex-studio-runtime-smoke-'));
+process.env.XDG_STATE_HOME = path.join(store, 'state');
+process.env.XDG_CONFIG_HOME = path.join(store, 'config');
+process.env.LOCALAPPDATA = path.join(store, 'local');
 const manager = new RuntimeProcessManager({ resolveExecutable: () => executable });
 const timeout = setTimeout(() => {
   process.stderr.write('Managed Runtime smoke test timed out.\n');
@@ -27,10 +36,76 @@ try {
   if (status.state !== 'READY') {
     throw new Error(`Expected READY Runtime status, received ${status.state}`);
   }
+  const { session } = await manager.acquireReadySession();
+  const client = new RuntimeHttpClient(session);
+  const expectedVersion = process.env.A2MATEX_RUNTIME_VERSION ?? '0.3.0';
+  assert.equal(status.runtimeVersion, expectedVersion);
+  const input = {
+    editorGraph: {
+      schemaVersion: 1,
+      entryNodeId: 'start',
+      nodes: [
+        {
+          id: 'start',
+          type: 'flow.start',
+          config: {},
+          bindings: {},
+          errorPolicy: 'STOP',
+          editor: { x: 0, y: 0 },
+          postDelayMs: 0,
+        },
+        {
+          id: 'delay',
+          type: 'flow.delay',
+          config: {},
+          bindings: { durationMs: { kind: 'LITERAL', value: 1 } },
+          errorPolicy: 'STOP',
+          editor: { x: 200, y: 0 },
+          postDelayMs: 1000,
+        },
+        {
+          id: 'end',
+          type: 'flow.end',
+          config: {},
+          bindings: {},
+          errorPolicy: 'STOP',
+          editor: { x: 400, y: 0 },
+        },
+      ],
+      edges: [
+        { id: 'e1', sourceNodeId: 'start', sourcePort: 'success', targetNodeId: 'delay' },
+        { id: 'e2', sourceNodeId: 'delay', sourcePort: 'success', targetNodeId: 'end' },
+      ],
+    },
+    inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
+  };
+  const compiled = await client.compile(input);
+  assert.equal(compiled.validation.status, 'VALID');
+  assert.equal(compiled.runtimeIr.minimumRuntimeVersion, '0.3.0');
+  assert.equal(compiled.runtimeIr.nodes.find((node) => node.id === 'delay').postDelayMs, 1000);
+  assert.equal(
+    Object.hasOwn(
+      compiled.runtimeIr.nodes.find((node) => node.id === 'start'),
+      'postDelayMs',
+    ),
+    false,
+  );
+  input.editorGraph.nodes[1].postDelayMs = 0;
+  const withoutDelay = await client.compile(input);
+  assert.equal(withoutDelay.validation.status, 'VALID');
+  assert.equal(
+    withoutDelay.runtimeIr.nodes.some((node) => Object.hasOwn(node, 'postDelayMs')),
+    false,
+  );
+  assert.notEqual(withoutDelay.runtimeIr.minimumRuntimeVersion, '0.3.0');
   process.stdout.write(
-    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}.\n`,
+    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}; post-delay compilation and zero normalization passed.\n`,
   );
 } finally {
-  await manager.shutdown();
-  clearTimeout(timeout);
+  try {
+    await manager.shutdown();
+  } finally {
+    clearTimeout(timeout);
+    rmSync(store, { recursive: true, force: true });
+  }
 }
