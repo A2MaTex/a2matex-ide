@@ -32,6 +32,7 @@ export const RunOverlayContext = createContext<RunOverlay | null>(null);
 
 // The host rejects pages above 100 attempts.
 const PAGE_LIMIT = 100;
+const MAX_PAGES = 50;
 const REFRESH_MS = 400;
 
 function attemptStatus(attempt: RuntimeNodeAttempt): NodeRunStatus {
@@ -41,12 +42,12 @@ function attemptStatus(attempt: RuntimeNodeAttempt): NodeRunStatus {
   return 'failed';
 }
 
-async function loadAllAttempts(deviceExecutionId: string) {
+async function loadAllAttempts(deviceExecutionId: string, cancelled: () => boolean) {
   const host = window.studioHost;
   if (!host || typeof host.runtime.getNodeAttempts !== 'function') return null;
   const attempts: RuntimeNodeAttempt[] = [];
   let afterSequence: number | undefined;
-  for (let page = 0; page < 50; page += 1) {
+  for (let page = 0; page < MAX_PAGES && !cancelled(); page += 1) {
     const result = await host.runtime.getNodeAttempts({
       deviceExecutionId,
       afterSequence,
@@ -78,29 +79,55 @@ export function useRunOverlay(
   const deviceKey = snapshot?.deviceExecutions.map((device) => device.id).join(',') ?? '';
   const cursor = snapshot?.cursor ?? '';
   const lastLoadRef = useRef(0);
+  const refreshRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!runGroupId || !deviceKey) return;
     let cancelled = false;
-    // Throttle, not debounce: a steady stream of run events must not postpone the refresh forever.
-    const wait = Math.max(0, REFRESH_MS - (Date.now() - lastLoadRef.current));
-    const timer = window.setTimeout(async () => {
-      lastLoadRef.current = Date.now();
-      const ids = deviceKey.split(',');
-      const results = await Promise.all(ids.map((id) => loadAllAttempts(id)));
-      if (cancelled) return;
-      const next: Record<string, RuntimeNodeAttempt[]> = {};
-      ids.forEach((id, index) => {
-        const attempts = results[index];
-        if (attempts) next[id] = attempts;
-      });
-      setLoaded({ runGroupId, byDevice: next });
-    }, wait);
+    let dirty = false;
+    let running = false;
+    let timer: ReturnType<typeof window.setTimeout> | null = null;
+    const refresh = () => {
+      dirty = true;
+      if (cancelled || running || timer !== null) return;
+      const wait = Math.max(0, REFRESH_MS - (Date.now() - lastLoadRef.current));
+      timer = window.setTimeout(async () => {
+        timer = null;
+        running = true;
+        dirty = false;
+        lastLoadRef.current = Date.now();
+        try {
+          const ids = deviceKey.split(',');
+          const results = await Promise.all(
+            ids.map((id) => loadAllAttempts(id, () => cancelled).catch(() => null)),
+          );
+          if (cancelled) return;
+          setLoaded((previous) => {
+            const next = previous.runGroupId === runGroupId ? { ...previous.byDevice } : {};
+            ids.forEach((id, index) => {
+              const attempts = results[index];
+              if (attempts) next[id] = attempts;
+            });
+            return { runGroupId, byDevice: next };
+          });
+        } finally {
+          running = false;
+          if (dirty && !cancelled) refresh();
+        }
+      }, wait);
+    };
+    refreshRef.current = refresh;
+    refresh();
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      if (refreshRef.current === refresh) refreshRef.current = null;
+      if (timer !== null) window.clearTimeout(timer);
     };
-  }, [runGroupId, deviceKey, cursor, attemptsRevision]);
+  }, [runGroupId, deviceKey]);
+
+  useEffect(() => {
+    refreshRef.current?.();
+  }, [cursor, attemptsRevision]);
 
   return useMemo(() => {
     if (!snapshot) return null;
@@ -124,12 +151,12 @@ export function useRunOverlay(
       // The node a running device is on, even before its attempt is listed.
       if (device.status === 'RUNNING' && device.nextNodeId) {
         const current = latest.get(device.nextNodeId);
-        if (!current || current.status !== 'running') {
+        if (!current) {
           latest.set(device.nextNodeId, {
             deviceExecutionId: device.id,
             adbSerial: device.adbSerial,
             status: 'running',
-            attempts: current?.attempts ?? 0,
+            attempts: 0,
           });
         }
       }

@@ -8,6 +8,7 @@ export const runtimeUuidV4Schema = z
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 const runtimeTimestampSchema = z.string().datetime({ offset: false, precision: 3 });
 const boundedRuntimeStringSchema = z.string().min(1).max(8_192);
+const workflowIdentifierSchema = z.string().trim().min(1).max(100);
 
 export const runtimeApiErrorSchema = z
   .object({
@@ -163,10 +164,7 @@ export const runtimeDeviceExecutionSchema = z
     id: runtimeUuidV4Schema,
     adbSerial: z.string().trim().min(1).max(512),
     status: runtimeDeviceExecutionStatusSchema,
-    nextNodeId: z
-      .string()
-      .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
-      .nullable(),
+    nextNodeId: workflowIdentifierSchema.nullable(),
     createdAt: runtimeTimestampSchema,
     startedAt: runtimeTimestampSchema.nullable(),
     finishedAt: runtimeTimestampSchema.nullable(),
@@ -225,7 +223,7 @@ export const runtimeNodeAttemptSchema = z
     id: runtimeUuidV4Schema,
     deviceExecutionId: runtimeUuidV4Schema,
     sequence: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
-    nodeId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/),
+    nodeId: workflowIdentifierSchema,
     attemptNumber: z.number().int().min(1).max(3),
     status: runtimeNodeAttemptStatusSchema,
     startedAt: runtimeTimestampSchema,
@@ -239,6 +237,8 @@ export const runtimeNodeAttemptPageSchema = z
   .object({
     attempts: z.array(runtimeNodeAttemptSchema).max(100),
     nextAfterSequence: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).nullable(),
+    historyTruncated: z.boolean(),
+    firstRetainedSequence: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).nullable(),
   })
   .strict()
   .superRefine((page, context) => {
@@ -296,10 +296,7 @@ export const runtimeExecutionEventSchema = z
         payload: z
           .object({
             status: runtimeDeviceExecutionStatusSchema,
-            nextNodeId: z
-              .string()
-              .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
-              .nullable(),
+            nextNodeId: workflowIdentifierSchema.nullable(),
             error: runtimeApiErrorSchema.optional(),
           })
           .strict(),
@@ -310,7 +307,7 @@ export const runtimeExecutionEventSchema = z
         type: z.literal('NODE_ATTEMPT_STATE_CHANGED'),
         deviceExecutionId: runtimeUuidV4Schema,
         nodeAttemptId: runtimeUuidV4Schema,
-        nodeId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/),
+        nodeId: workflowIdentifierSchema,
         payload: z
           .object({
             status: runtimeNodeAttemptStatusSchema,
@@ -326,7 +323,7 @@ export const runtimeExecutionEventSchema = z
         type: z.literal('NODE_RETRY_SCHEDULED'),
         deviceExecutionId: runtimeUuidV4Schema,
         nodeAttemptId: runtimeUuidV4Schema,
-        nodeId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/),
+        nodeId: workflowIdentifierSchema,
         payload: z
           .object({
             nextAttemptNumber: z.number().int().min(2).max(3),

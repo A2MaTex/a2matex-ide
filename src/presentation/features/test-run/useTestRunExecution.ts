@@ -46,6 +46,7 @@ export interface TestRunExecutionState {
   attempts: RuntimeNodeAttempt[];
   attemptsAfterSequence: number;
   attemptsError: string | null;
+  attemptsHistoryTruncated: boolean;
   attemptsLoading: boolean;
   attemptsNextAfterSequence: number | null;
   attemptsRevision: number;
@@ -112,6 +113,7 @@ const INITIAL_STATE: TestRunExecutionState = {
   attempts: [],
   attemptsAfterSequence: 0,
   attemptsError: null,
+  attemptsHistoryTruncated: false,
   attemptsLoading: false,
   attemptsNextAfterSequence: null,
   attemptsRevision: 0,
@@ -174,6 +176,7 @@ export function useTestRunExecution(projectId: string | null) {
   const attemptFlightRef = useRef<Promise<void> | null>(null);
   const attemptGenerationRef = useRef(0);
   const attemptLastStartedAtRef = useRef(0);
+  const attemptRefreshRef = useRef<(() => void) | null>(null);
   const attemptPageStackRef = useRef<number[]>([0]);
   const observationIdRef = useRef<string | null>(null);
   const observedAttemptRevisionRef = useRef(0);
@@ -620,9 +623,10 @@ export function useTestRunExecution(projectId: string | null) {
     attemptGenerationRef.current = requestGeneration;
     const currentRunGroupId = runGroupId;
     const afterSequence = state.attemptsAfterSequence;
-    const relevantRevision = state.attemptsRevision;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let resolveDelay: (() => void) | null = null;
+    let dirty = false;
+    let running = false;
 
     const request = async () => {
       const prior = attemptFlightRef.current;
@@ -643,6 +647,7 @@ export function useTestRunExecution(projectId: string | null) {
       }
       if (requestGeneration !== attemptGenerationRef.current) return;
       attemptLastStartedAtRef.current = Date.now();
+      dirty = false;
       setState((current) =>
         current.snapshot?.runGroup.id === currentRunGroupId &&
         current.selectedDeviceExecutionId === deviceExecutionId &&
@@ -686,8 +691,7 @@ export function useTestRunExecution(projectId: string | null) {
           if (
             current.snapshot?.runGroup.id !== currentRunGroupId ||
             current.selectedDeviceExecutionId !== deviceExecutionId ||
-            current.attemptsAfterSequence !== afterSequence ||
-            current.attemptsRevision !== relevantRevision
+            current.attemptsAfterSequence !== afterSequence
           ) {
             return current;
           }
@@ -701,6 +705,7 @@ export function useTestRunExecution(projectId: string | null) {
             ...current,
             attempts,
             attemptsError: null,
+            attemptsHistoryTruncated: result.value.historyTruncated,
             attemptsLoading: false,
             attemptsNextAfterSequence: result.value.nextAfterSequence,
             selectedAttemptId,
@@ -724,18 +729,29 @@ export function useTestRunExecution(projectId: string | null) {
       }
     };
 
-    void request();
+    // Coalesce events without discarding a valid page when another node finishes.
+    const refresh = () => {
+      dirty = true;
+      if (running) return;
+      running = true;
+      void request().finally(() => {
+        running = false;
+        if (dirty && requestGeneration === attemptGenerationRef.current) refresh();
+      });
+    };
+    attemptRefreshRef.current = refresh;
+    refresh();
     return () => {
+      if (attemptRefreshRef.current === refresh) attemptRefreshRef.current = null;
       if (timer) clearTimeout(timer);
       resolveDelay?.();
       if (attemptGenerationRef.current === requestGeneration) attemptGenerationRef.current += 1;
     };
-  }, [
-    state.attemptsAfterSequence,
-    state.attemptsRevision,
-    state.selectedDeviceExecutionId,
-    runGroupId,
-  ]);
+  }, [state.attemptsAfterSequence, state.selectedDeviceExecutionId, runGroupId]);
+
+  useEffect(() => {
+    attemptRefreshRef.current?.();
+  }, [state.attemptsRevision]);
 
   const selectDeviceExecution = useCallback((deviceExecutionId: string) => {
     const observationId = observationIdRef.current;
@@ -755,6 +771,7 @@ export function useTestRunExecution(projectId: string | null) {
         attempts: [],
         attemptsAfterSequence: 0,
         attemptsError: null,
+        attemptsHistoryTruncated: false,
         attemptsLoading: false,
         attemptsNextAfterSequence: null,
         selectedDeviceExecutionId: deviceExecutionId,

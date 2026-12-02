@@ -7,7 +7,7 @@ const studioRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 const runtimeRoot = path.resolve(
   process.env.A2MATEX_RUNTIME_SOURCE ?? path.join(studioRoot, '..', 'a2matex-runtime'),
 );
-const version = process.env.A2MATEX_RUNTIME_VERSION ?? '0.1.1';
+const version = process.env.A2MATEX_RUNTIME_VERSION ?? '0.2.0';
 const buildTime = new Date().toISOString();
 
 const git = spawnSync('git', ['rev-parse', '--short=12', 'HEAD'], {

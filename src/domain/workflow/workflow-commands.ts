@@ -15,6 +15,10 @@ import {
   type PortDefinition,
 } from '@domain/workflow/node-definition';
 import { literalBinding, validateWorkflowBinding } from '@domain/workflow/workflow-binding';
+import {
+  terminalConnectionError,
+  wouldCreateUncontrolledCycle,
+} from '@domain/workflow/workflow-topology';
 
 export { WorkflowCommandError } from '@domain/workflow/workflow-command.error';
 export type { WorkflowCommandErrorCode } from '@domain/workflow/workflow-command.error';
@@ -78,26 +82,6 @@ export function portsAreCompatible(source: PortDefinition, target: PortDefinitio
   );
 }
 
-function wouldCreateCycle(workflow: WorkflowDocument, sourceNodeId: string, targetNodeId: string) {
-  if (sourceNodeId === targetNodeId) return true;
-  const outgoing = new Map<string, string[]>();
-  for (const edge of workflow.edges) {
-    const targets = outgoing.get(edge.sourceNodeId) ?? [];
-    targets.push(edge.targetNodeId);
-    outgoing.set(edge.sourceNodeId, targets);
-  }
-  const pending = [targetNodeId];
-  const visited = new Set<string>();
-  while (pending.length > 0) {
-    const nodeId = pending.pop()!;
-    if (nodeId === sourceNodeId) return true;
-    if (visited.has(nodeId)) continue;
-    visited.add(nodeId);
-    pending.push(...(outgoing.get(nodeId) ?? []));
-  }
-  return false;
-}
-
 export function assertValidConnection(
   workflow: WorkflowDocument,
   edge: WorkflowEdge,
@@ -126,6 +110,8 @@ export function assertValidConnection(
 
   const sourceNode = findNode(workflow, edge.sourceNodeId);
   const targetNode = findNode(workflow, edge.targetNodeId);
+  const terminalError = terminalConnectionError(sourceNode, targetNode);
+  if (terminalError) throw new WorkflowCommandError('PORT_INCOMPATIBLE', terminalError);
   const sourceDefinition = definitionFor(sourceNode, catalog);
   if (
     sourceDefinition.switch &&
@@ -144,8 +130,11 @@ export function assertValidConnection(
   if (!portsAreCompatible(output, input)) {
     throw new WorkflowCommandError('PORT_INCOMPATIBLE', 'The selected ports are incompatible');
   }
-  if (wouldCreateCycle(workflow, edge.sourceNodeId, edge.targetNodeId)) {
-    throw new WorkflowCommandError('GRAPH_CYCLE', 'This connection would create a cycle');
+  if (wouldCreateUncontrolledCycle(workflow, edge)) {
+    throw new WorkflowCommandError(
+      'GRAPH_CYCLE',
+      'Return edges must pass through Switch; self-connections are not allowed',
+    );
   }
 }
 
