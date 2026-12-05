@@ -5,6 +5,7 @@ import {
   type WorkflowNode,
 } from '@domain/project/project';
 import { WorkflowCommandError } from '@domain/workflow/workflow-command.error';
+import { canonicalNodeMessages, nodeMessagesSchema } from '@domain/workflow/node-messages';
 import type { WorkflowCommand } from '@domain/workflow/workflow-command.types';
 import { validateObjectValue } from '@domain/schema/object-value-schema';
 import { defaultNodeValuesFor, findNodeDefinition } from '@domain/workflow/node-catalog';
@@ -300,6 +301,7 @@ export function applyWorkflowCommand(
         );
       }
       if (
+        !nodeMessagesSchema.optional().safeParse(command.payload.messages).success ||
         (command.payload.postDelayMs !== undefined &&
           (!Number.isInteger(command.payload.postDelayMs) ||
             command.payload.postDelayMs < 0 ||
@@ -347,6 +349,7 @@ export function applyWorkflowCommand(
                 bindings: structuredClone(command.payload.bindings),
                 errorPolicy: command.payload.errorPolicy,
                 postDelayMs: command.payload.postDelayMs || undefined,
+                messages: canonicalNodeMessages(command.payload.messages),
                 ...(command.payload.timeoutMs === undefined
                   ? { timeoutMs: undefined }
                   : { timeoutMs: command.payload.timeoutMs }),
@@ -452,6 +455,9 @@ export function applyWorkflowCommand(
           ...workflow.nodes,
           {
             ...source,
+            ...(source.messages === undefined
+              ? {}
+              : { messages: structuredClone(source.messages) }),
             id: command.payload.nodeId,
             config,
             bindings,

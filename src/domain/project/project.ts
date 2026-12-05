@@ -3,6 +3,7 @@ import type { JsonValue } from '@shared/types/json-value';
 export const CURRENT_PROJECT_SCHEMA_VERSION = 1;
 export const CURRENT_WORKFLOW_SCHEMA_VERSION = 1;
 export const MAX_NODE_POST_DELAY_MS = 300_000;
+export const MAX_NODE_MESSAGE_UTF8_BYTES = 1_024;
 export const PROJECT_MANIFEST_FILE = 'a2matex.project.json';
 export const DEFAULT_WORKFLOW_PATH = 'workflows/main.workflow.json';
 
@@ -40,6 +41,11 @@ export interface ProjectManifest {
   [key: string]: unknown;
 }
 
+export interface WorkflowNodeMessages {
+  success?: string;
+  failure?: string;
+}
+
 export interface WorkflowNode {
   id: string;
   type: string;
@@ -54,6 +60,7 @@ export interface WorkflowNode {
   bindings: Record<string, WorkflowBinding>;
   timeoutMs?: number;
   postDelayMs?: number;
+  messages?: WorkflowNodeMessages;
   retryPolicy?: {
     maxAttempts?: number;
     delayMs?: number;

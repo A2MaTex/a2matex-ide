@@ -24,6 +24,7 @@ import {
   validateWorkflowBinding,
 } from '@domain/workflow/workflow-binding';
 import type { JsonValue } from '@shared/types/json-value';
+import { canonicalNodeMessages, nodeMessagesSchema } from '@domain/workflow/node-messages';
 
 export interface NodeConfigurationDraft {
   nodeId: string;
@@ -35,6 +36,7 @@ export interface NodeConfigurationDraft {
   errorPolicy: WorkflowNode['errorPolicy'];
   timeoutMs?: number;
   postDelayMs?: number;
+  messages?: WorkflowNode['messages'];
   retryPolicy?: WorkflowNode['retryPolicy'];
 }
 
@@ -106,6 +108,7 @@ export function createNodeConfigurationDraft(
     errorPolicy: node.errorPolicy,
     ...(node.timeoutMs === undefined ? {} : { timeoutMs: node.timeoutMs }),
     ...(node.postDelayMs === undefined ? {} : { postDelayMs: node.postDelayMs }),
+    ...(node.messages === undefined ? {} : { messages: structuredClone(node.messages) }),
     ...(node.retryPolicy ? { retryPolicy: structuredClone(node.retryPolicy) } : {}),
   };
 }
@@ -181,6 +184,17 @@ export function validateNodeConfigurationDraft(
   definition: NodeDefinition,
 ): NodeConfigurationIssue[] {
   const issues: NodeConfigurationIssue[] = [];
+  const messages = nodeMessagesSchema.optional().safeParse(draft.messages);
+  if (!messages.success) {
+    issues.push(
+      ...messages.error.issues.map((entry) => ({
+        field: ['messages', ...entry.path].join('.'),
+        storage: 'execution' as const,
+        code: 'invalid' as const,
+        message: entry.message,
+      })),
+    );
+  }
   if (definition.configSchema) {
     const supported = new Set(Object.keys(definition.configSchema.properties));
     const config = Object.fromEntries(
@@ -353,6 +367,7 @@ export function configurationCommitPayload(
   draft: NodeConfigurationDraft,
   definition: NodeDefinition,
 ) {
+  const messages = canonicalNodeMessages(draft.messages);
   const retryPolicy = draft.retryPolicy
     ? Object.fromEntries(
         Object.entries(draft.retryPolicy).filter(([, value]) => value !== undefined),
@@ -371,6 +386,7 @@ export function configurationCommitPayload(
     errorPolicy: draft.errorPolicy,
     ...(draft.timeoutMs === undefined ? {} : { timeoutMs: draft.timeoutMs }),
     ...(draft.postDelayMs ? { postDelayMs: draft.postDelayMs } : {}),
+    ...(messages ? { messages } : {}),
     ...(retryPolicy && Object.keys(retryPolicy).length > 0
       ? { retryPolicy: structuredClone(retryPolicy) }
       : {}),

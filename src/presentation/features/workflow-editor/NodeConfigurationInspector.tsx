@@ -20,6 +20,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import {
   MAX_NODE_POST_DELAY_MS,
+  MAX_NODE_MESSAGE_UTF8_BYTES,
   type WorkflowDocument,
   type WorkflowNode,
 } from '@domain/project/project';
@@ -44,7 +45,10 @@ import { addWorkflowInputField, type WorkflowInputField } from '@domain/workflow
 import type { WorkflowCommand } from '@domain/workflow/workflow-commands';
 import type { WorkflowIssue } from '@domain/workflow/workflow-validator';
 import type { JsonValue } from '@shared/types/json-value';
+import { nodeMessageBytes } from '@domain/workflow/node-messages';
 import { Button } from '@presentation/components/ui/button';
+import { InfoTooltip } from '@presentation/components/ui/info-tooltip';
+import { SWITCH_OPERATOR_GUIDES } from '@presentation/features/workflow-editor/inspector-guidance';
 import { toast } from '@presentation/components/ui/toast-store';
 import { LegacyPropertyField } from '@presentation/features/workflow-editor/LegacyPropertyField';
 import { BindingSourceField } from '@presentation/features/workflow-editor/BindingSourceField';
@@ -91,6 +95,7 @@ function InspectorHeader({ onClose }: { onClose(): void }) {
 
 function InspectorSection({
   title,
+  description,
   children,
 }: {
   icon?: LucideIcon;
@@ -101,7 +106,10 @@ function InspectorSection({
 }) {
   return (
     <section className="border-t border-border pt-4 first:border-t-0">
-      <h3 className="mb-3 text-[13px] font-semibold text-foreground">{title}</h3>
+      <div className="mb-3 flex items-center gap-1">
+        <h3 className="text-[13px] font-semibold text-foreground">{title}</h3>
+        {description ? <InfoTooltip label={title}>{description}</InfoTooltip> : null}
+      </div>
       <div className="space-y-4 pb-4">{children}</div>
     </section>
   );
@@ -335,6 +343,12 @@ function ConfiguredInspector(props: {
             <h2 className="truncate text-[15px] font-semibold text-foreground">
               {node.editor.name?.trim() || definition.displayName}
             </h2>
+            <InfoTooltip label={definition.displayName}>
+              {definition.description || `Configure ${definition.displayName} for this workflow.`}
+              {node.type === 'flow.wait_variable'
+                ? '\nExecution support is deferred. Check Runtime compatibility before using this node.'
+                : ''}
+            </InfoTooltip>
             {nodeCommittedIssues.length > 0 ? (
               <span
                 className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-destructive/10 px-1.5 py-0.5 text-[11px] font-medium text-destructive"
@@ -403,10 +417,7 @@ function ConfiguredInspector(props: {
       </header>
 
       <div className="node-config-body min-h-0 flex-1 overflow-y-auto">
-        <p className="px-4 pt-3 text-xs leading-5 text-muted-foreground">
-          {definition.description}
-        </p>
-        <div className="space-y-1 px-4 pb-4 pt-1">
+        <div className="space-y-1 px-4 pb-4 pt-3">
           {stale ? (
             <div className="flex gap-2 rounded-lg bg-destructive/10 p-3 text-[10px] leading-4 text-destructive">
               <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
@@ -439,6 +450,7 @@ function ConfiguredInspector(props: {
                   key={`config-${name}`}
                   id={`property-${name}`}
                   name={name}
+                  nodeType={node.type}
                   schema={schema}
                   value={draft.config[name]}
                   errors={schemaIssues('config', name)}
@@ -476,11 +488,11 @@ function ConfiguredInspector(props: {
               badge={bindingFields.length}
             >
               {queryNode ? (
-                <p className="text-[11px] leading-4 text-muted-foreground">
+                <InfoTooltip label={`${definition.displayName} results`}>
                   {node.type === 'android.read_text'
                     ? 'Read exposed text from exactly one visible match. Empty text is valid; missing or ambiguous matches fail. No OCR or number conversion.'
                     : 'Return whether any visible element matches. Use exists in a Switch to choose found or missing; capture failures are errors.'}
-                </p>
+                </InfoTooltip>
               ) : null}
               {coordinateSpec ? (
                 <CoordinateTargetCard
@@ -625,10 +637,12 @@ function ConfiguredInspector(props: {
                     <Zap className="size-3.5" />
                   </span>
                   <div>
-                    <p className="text-xs font-semibold text-foreground">Value to compare</p>
-                    <p className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
-                      This can be a literal, workflow input, previous node output, or variable.
-                    </p>
+                    <div className="flex items-center gap-1">
+                      <p className="text-xs font-semibold text-foreground">Value to compare</p>
+                      <InfoTooltip label="Switch value">
+                        This can be a literal, workflow input, previous node output, or variable.
+                      </InfoTooltip>
+                    </div>
                   </div>
                 </div>
                 {switchValueInput ? (
@@ -731,7 +745,23 @@ function ConfiguredInspector(props: {
                       </div>
                       <div className="space-y-3 p-3">
                         <label className="block space-y-1.5 text-[10px] font-medium text-muted-foreground">
-                          Condition
+                          <span className="flex items-center gap-1">
+                            Condition
+                            <InfoTooltip label={`Branch ${index + 1} condition`}>
+                              {definition
+                                .switch!.operators.filter(
+                                  (option) =>
+                                    option.value === rule.operator ||
+                                    !switchLiteralType ||
+                                    option.supportedTypes.includes(switchLiteralType),
+                                )
+                                .map(
+                                  (option) =>
+                                    `${switchOperatorLabel(option.value)}: ${SWITCH_OPERATOR_GUIDES[option.value] ?? 'Compare using this catalog-defined condition.'}`,
+                                )
+                                .join('\n')}
+                            </InfoTooltip>
+                          </span>
                           <select
                             aria-label={`Branch ${index + 1} condition`}
                             value={rule.operator}
@@ -776,10 +806,10 @@ function ConfiguredInspector(props: {
                             }}
                           />
                         ) : (
-                          <p className="rounded-md bg-secondary/65 px-2.5 py-2 text-[10px] leading-4 text-muted-foreground">
+                          <InfoTooltip label={`${switchOperatorLabel(rule.operator)} comparison`}>
                             “{switchOperatorLabel(rule.operator)}” checks the value directly; no
                             comparison value is needed.
-                          </p>
+                          </InfoTooltip>
                         )}
                         <div
                           className={`flex items-center gap-2 rounded-md px-2.5 py-2 text-[10px] ${
@@ -806,11 +836,18 @@ function ConfiguredInspector(props: {
                   D
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-foreground">Default branch</p>
+                  <div className="flex items-center gap-1">
+                    <p className="text-xs font-semibold text-foreground">Default branch</p>
+                    <InfoTooltip label="Default branch">
+                      Follow this branch when no rule matches. Connect it to a next step, such as
+                      End. Rules are checked from top to bottom; the first match wins. A repeating
+                      route must pass through Switch.
+                    </InfoTooltip>
+                  </div>
                   <p className="truncate text-[10px] text-muted-foreground">
                     {connectedTargetFor('default')
                       ? `Continues to ${connectedTargetFor('default')}`
-                      : 'Used when no rule matches · not connected on the canvas'}
+                      : 'Not connected on the canvas'}
                   </p>
                 </div>
               </div>
@@ -833,11 +870,14 @@ function ConfiguredInspector(props: {
           >
             {hasErrorPolicy ? (
               <div className="space-y-2">
-                <div>
+                <div className="flex items-center gap-1">
                   <p className="text-xs font-medium">On error</p>
-                  <p className="mt-0.5 text-[10px] text-muted-foreground">
-                    Stop the workflow or expose a dedicated error branch.
-                  </p>
+                  <InfoTooltip label="On error">
+                    Stop workflow: end this device execution when the node fails after eligible
+                    retries. Use error branch: continue through its connected error output for a
+                    handled failure. Connect that branch before running. Cancellation and internal
+                    Runtime failures can still stop execution.
+                  </InfoTooltip>
                 </div>
                 <div className="grid grid-cols-2 gap-2 rounded-lg bg-background/60 p-1 text-xs">
                   {(
@@ -864,9 +904,23 @@ function ConfiguredInspector(props: {
             ) : null}
 
             <div className="space-y-1.5">
-              <label htmlFor="node-post-delay" className="block text-xs font-medium">
-                Delay after success
-              </label>
+              <div className="flex items-center gap-1">
+                <label htmlFor="node-post-delay" className="text-xs font-medium">
+                  Delay after success
+                </label>
+                <InfoTooltip label="Delay after success">
+                  {node.type === 'flow.end'
+                    ? 'End has no next step, so this delay has no effect.'
+                    : node.type === 'flow.delay'
+                      ? 'Added after this node’s own delay. 0 means no extra delay.'
+                      : node.type === 'flow.switch'
+                        ? 'Wait before following the selected branch. 0 means no delay.'
+                        : 'Wait before the next step. 0 means no delay.'}
+                  {
+                    '\nMilliseconds; 1000 ms = 1 second. Applied only after success, not after failures or between retries.'
+                  }
+                </InfoTooltip>
+              </div>
               <div className="flex items-center gap-2">
                 <input
                   id="node-post-delay"
@@ -878,7 +932,7 @@ function ConfiguredInspector(props: {
                     dirty && postDelayEdit ? postDelayEdit.text : String(draft.postDelayMs ?? 0)
                   }
                   aria-invalid={Boolean(postDelayIssue)}
-                  aria-describedby="node-post-delay-help node-post-delay-error"
+                  aria-describedby={postDelayIssue ? 'node-post-delay-error' : undefined}
                   onChange={(event) => {
                     const text = event.target.value;
                     const value = text === '' ? 0 : Number(text);
@@ -894,15 +948,6 @@ function ConfiguredInspector(props: {
                 />
                 <span className="text-[10px] text-muted-foreground">ms</span>
               </div>
-              <p id="node-post-delay-help" className="text-[10px] text-muted-foreground">
-                {node.type === 'flow.end'
-                  ? 'End has no next step, so this delay has no effect.'
-                  : node.type === 'flow.delay'
-                    ? 'Added after this node’s own delay. 0 means no extra delay.'
-                    : node.type === 'flow.switch'
-                      ? 'Wait before following the selected branch. 0 means no delay.'
-                      : 'Wait before the next step. 0 means no delay.'}
-              </p>
               <p
                 id="node-post-delay-error"
                 className="text-[10px] text-destructive"
@@ -914,20 +959,98 @@ function ConfiguredInspector(props: {
 
             <details className="group rounded-lg bg-background/35">
               <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-xs font-medium [&::-webkit-details-marker]:hidden">
-                Execution overrides
+                Run messages
+                <InfoTooltip label="Run messages">
+                  Optional static messages shown during workflow monitoring. Leave empty to disable.
+                  Do not include secrets. Success means this node completed; verify app outcomes
+                  separately.
+                </InfoTooltip>
                 <span className="ml-auto text-[9px] font-normal text-muted-foreground">
                   Optional
                 </span>
                 <ChevronDown className="size-3.5 text-muted-foreground transition-transform group-open:rotate-180" />
               </summary>
               <div className="space-y-3 bg-background/20 p-3">
-                <label className="block text-[10px] font-medium">
-                  Timeout
-                  <span className="ml-1 font-normal text-muted-foreground">
-                    milliseconds
-                    {definition.defaultTimeoutMs ? ` · default ${definition.defaultTimeoutMs}` : ''}
-                  </span>
+                {(['success', 'failure'] as const).map((outcome) => {
+                  const id = `node-message-${outcome}`;
+                  const value = draft.messages?.[outcome] ?? '';
+                  const error = draftIssues.find(
+                    (entry) => entry.field === `messages.${outcome}`,
+                  )?.message;
+                  return (
+                    <div key={outcome} className="space-y-1.5">
+                      <div className="flex items-center gap-1">
+                        <label htmlFor={id} className="text-[11px] font-medium text-foreground">
+                          {outcome === 'success' ? 'On success' : 'On failure'}
+                        </label>
+                        <InfoTooltip label={outcome === 'success' ? 'On success' : 'On failure'}>
+                          {outcome === 'success'
+                            ? 'Show after this node completes successfully. Command success does not confirm an app’s business result.'
+                            : 'Show for the final node failure, not each intermediate retry. A handled error can show this message while the workflow continues.'}
+                          {
+                            '\nLeave empty to disable. Static text only; variables and markup are not evaluated. Maximum 1024 UTF-8 bytes.'
+                          }
+                        </InfoTooltip>
+                      </div>
+                      <textarea
+                        id={id}
+                        rows={3}
+                        value={value}
+                        aria-invalid={Boolean(error)}
+                        aria-describedby={`${id}-count${error ? ` ${id}-error` : ''}`}
+                        onChange={(event) =>
+                          update({
+                            ...draft,
+                            messages: { ...draft.messages, [outcome]: event.target.value },
+                          })
+                        }
+                        className="w-full resize-y rounded-md border border-border bg-background px-2.5 py-2 text-xs outline-none focus:border-primary aria-invalid:border-destructive"
+                      />
+                      <p id={`${id}-count`} className="text-[10px] text-muted-foreground">
+                        {nodeMessageBytes(value)} / {MAX_NODE_MESSAGE_UTF8_BYTES} bytes
+                      </p>
+                      {error ? (
+                        <p id={`${id}-error`} role="alert" className="text-[10px] text-destructive">
+                          {error}
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </details>
+
+            <details className="group rounded-lg bg-background/35">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-xs font-medium [&::-webkit-details-marker]:hidden">
+                Timeout &amp; retries
+                <InfoTooltip label="Timeout & retries">
+                  Adjust how long this node can run and when it may retry. Leave blank to use
+                  defaults. Retries are limited to failures the Runtime considers safe to repeat; an
+                  uncertain Android command is not automatically sent again.
+                </InfoTooltip>
+                <span className="ml-auto text-[9px] font-normal text-muted-foreground">
+                  Optional
+                </span>
+                <ChevronDown className="size-3.5 text-muted-foreground transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="space-y-3 bg-background/20 p-3">
+                <div className="text-[10px] font-medium">
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="node-timeout">Timeout</label>
+                    <InfoTooltip label="Timeout">
+                      Maximum time for each attempt, in milliseconds. 1000 ms = 1 second. This
+                      includes waiting for the command response or the Delay node’s wait, not just
+                      dispatch.
+                    </InfoTooltip>
+                    <span className="font-normal text-muted-foreground">
+                      ms
+                      {definition.defaultTimeoutMs
+                        ? ` · default ${definition.defaultTimeoutMs}`
+                        : ''}
+                    </span>
+                  </div>
                   <input
+                    id="node-timeout"
                     type="number"
                     min={1}
                     max={600000}
@@ -942,15 +1065,31 @@ function ConfiguredInspector(props: {
                     }
                     className="mt-1.5 h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs outline-none focus:border-primary"
                   />
-                </label>
+                </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   {[
-                    ['Max attempts', 'maxAttempts', draft.retryPolicy?.maxAttempts, '1'],
-                    ['Retry delay', 'delayMs', draft.retryPolicy?.delayMs, '0 ms'],
-                  ].map(([label, field, value, placeholder]) => (
-                    <label key={String(field)} className="text-[10px] font-medium">
-                      {label}
+                    [
+                      'Max attempts',
+                      'maxAttempts',
+                      draft.retryPolicy?.maxAttempts,
+                      '1',
+                      'Includes the first attempt. 1 means no retries. Only eligible failures are retried.',
+                    ],
+                    [
+                      'Retry delay',
+                      'delayMs',
+                      draft.retryPolicy?.delayMs,
+                      '0 ms',
+                      'Time between eligible attempts, in milliseconds.',
+                    ],
+                  ].map(([label, field, value, placeholder, help]) => (
+                    <div key={String(field)} className="text-[10px] font-medium">
+                      <div className="flex items-center gap-1">
+                        <label htmlFor={`node-retry-${field}`}>{label}</label>
+                        <InfoTooltip label={String(label)}>{help}</InfoTooltip>
+                      </div>
                       <input
+                        id={`node-retry-${field}`}
                         type="number"
                         value={value === undefined ? '' : String(value)}
                         placeholder={String(placeholder)}
@@ -964,7 +1103,7 @@ function ConfiguredInspector(props: {
                         }}
                         className="mt-1.5 h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs outline-none focus:border-primary"
                       />
-                    </label>
+                    </div>
                   ))}
                 </div>
                 {draftIssues

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { workflowValidationOutputSchema } from '@application/workflow-validation/workflow-validation.schema';
+import { nodeMessageSchema } from '@domain/workflow/node-messages';
 
 const jsonObjectSchema = z.record(z.string(), z.json());
 export const runtimeUuidV4Schema = z
@@ -285,6 +286,21 @@ export const runtimeExecutionEventSchema = z
   .discriminatedUnion('type', [
     runtimeEventBaseSchema
       .extend({
+        type: z.literal('PUBLISHER_MESSAGE'),
+        deviceExecutionId: runtimeUuidV4Schema,
+        payload: z
+          .object({
+            outcome: z.enum(['SUCCESS', 'FAILURE']),
+            message: nodeMessageSchema.refine(
+              (text) => text.length > 0,
+              'Message must not be empty.',
+            ),
+          })
+          .strict(),
+      })
+      .strict(),
+    runtimeEventBaseSchema
+      .extend({
         type: z.literal('RUN_GROUP_STATE_CHANGED'),
         payload: z.object({ status: runtimeRunGroupStatusSchema }).strict(),
       })
@@ -364,7 +380,18 @@ export const runtimeExecutionEventSchema = z
     }
   });
 
-export const runtimeObserveRunInputSchema = z.object({ runGroupId: runtimeUuidV4Schema }).strict();
+export const runtimeObserveRunInputSchema = z
+  .object({
+    runGroupId: runtimeUuidV4Schema,
+    afterCursor: z
+      .string()
+      .refine(
+        (value) => /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9_223_372_036_854_775_807n,
+        'A positive int64 event cursor is required.',
+      )
+      .optional(),
+  })
+  .strict();
 
 export const runtimeRunActionSchema = z.enum(['PAUSE', 'RESUME', 'CANCEL']);
 

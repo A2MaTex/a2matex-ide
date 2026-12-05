@@ -1,4 +1,4 @@
-import type { WorkflowBinding } from '@domain/project/project';
+import type { WorkflowBinding, WorkflowNodeMessages } from '@domain/project/project';
 import type { JsonValue } from '@shared/types/json-value';
 
 export type WorkflowCommand =
@@ -29,6 +29,7 @@ export type WorkflowCommand =
         errorPolicy: 'ERROR_BRANCH' | 'STOP';
         timeoutMs?: number;
         postDelayMs?: number;
+        messages?: WorkflowNodeMessages;
         retryPolicy?: { maxAttempts?: number; delayMs?: number };
       };
     }

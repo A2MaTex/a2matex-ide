@@ -8,6 +8,7 @@ import type {
   RuntimeNodeAttempt,
   RuntimeObservationEnvelope,
   RuntimeObservationHealth,
+  RuntimePublisherMessage,
   RuntimeRetryFact,
   RuntimeRunPreparationPhase,
   RuntimeRunSnapshot,
@@ -43,6 +44,8 @@ export type TestRunExecutionPhase =
   | 'failed';
 
 export interface TestRunExecutionState {
+  publisherMessages: RuntimePublisherMessage[];
+  publisherMessagesTruncated: boolean;
   attempts: RuntimeNodeAttempt[];
   attemptsAfterSequence: number;
   attemptsError: string | null;
@@ -110,6 +113,8 @@ function phaseFromPreparation(phase: RuntimeRunPreparationPhase): TestRunExecuti
 }
 
 const INITIAL_STATE: TestRunExecutionState = {
+  publisherMessages: [],
+  publisherMessagesTruncated: false,
   attempts: [],
   attemptsAfterSequence: 0,
   attemptsError: null,
@@ -180,6 +185,7 @@ export function useTestRunExecution(projectId: string | null) {
   const attemptPageStackRef = useRef<number[]>([0]);
   const observationIdRef = useRef<string | null>(null);
   const observedAttemptRevisionRef = useRef(0);
+  const admissionCursorRef = useRef<{ runGroupId: string; cursor: string } | null>(null);
 
   const applyProjectSnapshot = useCallback(
     (snapshot: HostError['projectSnapshot']) => {
@@ -192,6 +198,7 @@ export function useTestRunExecution(projectId: string | null) {
     async (generation: number) => {
       await Promise.resolve();
       if (generation !== contextGenerationRef.current || !projectId) return;
+      admissionCursorRef.current = null;
       const host = window.studioHost;
       if (!host) {
         intentLockRef.current = true;
@@ -340,6 +347,10 @@ export function useTestRunExecution(projectId: string | null) {
         pendingIntentRef.current = null;
         activeIntentIdRef.current = null;
         const snapshot = result.value.snapshot;
+        admissionCursorRef.current =
+          result.value.disposition === 'CREATED'
+            ? { runGroupId: snapshot.runGroup.id, cursor: snapshot.cursor }
+            : null;
         intentLockRef.current = !terminal(snapshot);
         setState({
           ...INITIAL_STATE,
@@ -540,6 +551,8 @@ export function useTestRunExecution(projectId: string | null) {
               observationId: envelope.observationId,
               observationVersion: envelope.version,
               pendingRetry: envelope.view.pendingRetry,
+              publisherMessages: envelope.view.publisherMessages,
+              publisherMessagesTruncated: envelope.view.publisherMessagesTruncated,
               phase: finished ? 'terminal' : 'running',
               pollError: null,
               selectedDeviceExecutionId: envelope.view.selectedDeviceExecutionId,
@@ -550,7 +563,12 @@ export function useTestRunExecution(projectId: string | null) {
     };
     const unsubscribe = host.runtime.onObservationChanged(applyEnvelope);
     void host.runtime
-      .observeRun({ runGroupId })
+      .observeRun({
+        runGroupId,
+        ...(admissionCursorRef.current?.runGroupId === runGroupId
+          ? { afterCursor: admissionCursorRef.current.cursor }
+          : {}),
+      })
       .then((result) => {
         if (!result.ok) {
           if (active) {

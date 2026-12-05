@@ -3,6 +3,8 @@ import type { PropertyDefinition } from '@domain/workflow/node-definition';
 import { isLiteralBinding } from '@domain/workflow/workflow-binding';
 import type { JsonValue } from '@shared/types/json-value';
 import { AndroidSelectorControl } from '@presentation/features/android-inspector/AndroidSelectorControl';
+import { InfoTooltip } from '@presentation/components/ui/info-tooltip';
+import { fieldGuide, optionGuide } from '@presentation/features/workflow-editor/inspector-guidance';
 
 interface LegacyPropertyFieldProps {
   draft: NodeConfigurationDraft;
@@ -19,12 +21,22 @@ export function LegacyPropertyField({ draft, name, property, onChange }: LegacyP
       : isLiteralBinding(binding)
         ? binding.value
         : property.default;
+  const heading = (
+    <div className="flex items-center gap-1 text-xs font-medium">
+      <label htmlFor={`property-${name}`}>{property.title}</label>
+      <InfoTooltip label={property.title}>
+        {property.description || fieldGuide(name)}
+        {property.enum?.map((option) => `\n${option}: ${optionGuide(String(option))}`).join('')}
+        {property.minimum !== undefined ? `\nMinimum: ${property.minimum}.` : ''}
+        {property.maximum !== undefined ? `\nMaximum: ${property.maximum}.` : ''}
+        {property.default !== undefined ? `\nDefault: ${String(property.default)}.` : ''}
+      </InfoTooltip>
+    </div>
+  );
   if (property.ui?.control === 'android-selector') {
     return (
       <div className="text-sm">
-        <label htmlFor={`property-${name}`} className="text-xs font-medium">
-          {property.title}
-        </label>
+        {heading}
         <AndroidSelectorControl
           id={`property-${name}`}
           label={property.title}
@@ -38,9 +50,7 @@ export function LegacyPropertyField({ draft, name, property, onChange }: LegacyP
     'mt-2 h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs outline-none focus:border-primary';
   return (
     <div className="text-sm">
-      <label htmlFor={`property-${name}`} className="text-xs font-medium">
-        {property.title}
-      </label>
+      {heading}
       {property.enum ? (
         <select
           id={`property-${name}`}

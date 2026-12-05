@@ -14,6 +14,7 @@ import {
   type PropertyDefinition,
 } from '@domain/workflow/node-definition';
 import { nodeOutputOptions } from '@domain/workflow/binding-options';
+import { nodeMessagesSchema } from '@domain/workflow/node-messages';
 import {
   terminalConnectionError,
   uncontrolledCycleEdges,
@@ -100,6 +101,17 @@ function validateNodeProperties(
   }
 
   const issues: WorkflowIssue[] = [];
+  const messages = nodeMessagesSchema.optional().safeParse(node.messages);
+  if (!messages.success) {
+    issues.push(
+      ...messages.error.issues.map((entry) =>
+        issue(workflow, 'PROPERTY_INVALID', entry.message, {
+          nodeId: node.id,
+          propertyPath: ['messages', ...entry.path].join('.'),
+        }),
+      ),
+    );
+  }
   for (const required of definition.properties.required ?? []) {
     const property = definition.properties.properties[required];
     const stored =

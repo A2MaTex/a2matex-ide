@@ -134,6 +134,7 @@ export interface StudioHostApi {
     }): Promise<HostResult<void, RuntimeRunErrorCode>>;
     observeRun(input: {
       runGroupId: string;
+      afterCursor?: string;
     }): Promise<HostResult<RuntimeObservationStart, RuntimeRunErrorCode>>;
     selectObservedDevice(input: {
       observationId: string;
