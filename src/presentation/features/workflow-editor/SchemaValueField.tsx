@@ -1,5 +1,7 @@
 import type { FieldValueSchema } from '@domain/schema/object-value-schema';
 import type { JsonValue } from '@shared/types/json-value';
+import { InfoTooltip } from '@presentation/components/ui/info-tooltip';
+import { fieldGuide } from '@presentation/features/workflow-editor/inspector-guidance';
 
 interface SchemaValueFieldProps {
   id: string;
@@ -13,6 +15,7 @@ interface SchemaValueFieldProps {
   placeholder?: string;
   /** Preserve a numeric draft's raw text while its parent owns validation. */
   numericEdit?: { text: string; onChange(text: string): void };
+  nodeType?: string;
 }
 
 function titleFromName(name: string) {
@@ -40,6 +43,7 @@ export function SchemaValueField({
   hideLabel = false,
   placeholder,
   numericEdit,
+  nodeType,
 }: SchemaValueFieldProps) {
   const inputClass =
     (hideLabel ? '' : 'mt-1.5 ') +
@@ -47,12 +51,14 @@ export function SchemaValueField({
     (errors.length > 0 ? 'border-destructive' : 'border-border');
   return (
     <div className="text-sm">
-      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'text-xs font-medium'}>
-        {schema.title ?? titleFromName(name)}
-      </label>
-      {schema.description && !hideLabel ? (
-        <p className="mt-1 text-[10px] leading-4 text-muted-foreground">{schema.description}</p>
-      ) : null}
+      <div className={hideLabel ? 'sr-only' : 'flex items-center gap-1 text-xs font-medium'}>
+        <label htmlFor={id}>{schema.title ?? titleFromName(name)}</label>
+        {!hideLabel ? (
+          <InfoTooltip label={schema.title ?? titleFromName(name)}>
+            {fieldGuide(name, schema, nodeType)}
+          </InfoTooltip>
+        ) : null}
+      </div>
       {schema.type === 'string' && schema.enum ? (
         <select
           id={id}

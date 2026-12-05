@@ -48,7 +48,8 @@ export function createRuntimeServices(manager: RuntimeProcessManager): RuntimeOp
     checkRunControl: (runGroupId) => controls.check(runGroupId),
     getStatus: () => manager.getStatus(),
     onStatusChanged: (listener) => manager.onStatusChanged(listener),
-    observeRun: (runGroupId, listener) => observations.observe(runGroupId, listener),
+    observeRun: (runGroupId, listener, afterCursor) =>
+      observations.observe(runGroupId, listener, afterCursor),
     shutdown: () => {
       manager.suppressAutomaticWork();
       controls.sessionEnded();
@@ -80,7 +81,13 @@ export function createRuntimeServices(manager: RuntimeProcessManager): RuntimeOp
     runById: (runGroupId) => manager.withReadyRuntime((client) => client.runById(runGroupId)),
     selectObservedDevice: (observationId, deviceExecutionId) =>
       observations.selectDevice(observationId, deviceExecutionId),
-    startRun: (input) => manager.withReadyRuntime((client) => client.startRun(input)),
+    startRun: (input) =>
+      manager.withReadyRuntime(async (client, _info, generation) => {
+        const result = await client.startRun(input);
+        if (result.disposition === 'CREATED')
+          observations.rememberAdmission(result.snapshot, generation);
+        return result;
+      }),
     submitRunAction: (runGroupId, action) => controls.submit(runGroupId, action),
     stopObserving: (observationId) => observations.stop(observationId),
   };

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
 import { RuntimeError, toRuntimeError } from '@application/runtime/runtime.error';
+import { MAX_RUNTIME_PUBLISHER_MESSAGES } from '@application/runtime/runtime.types';
+import { runtimeObserveRunInputSchema } from '@application/runtime/runtime.schema';
 import type {
   RuntimeApiError,
   RuntimeExecutionEvent,
@@ -22,6 +24,12 @@ const INITIAL_ACK_TIMEOUT_MS = 10_000;
 const REFRESH_THROTTLE_MS = 250;
 const RECONNECT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const;
 const TERMINAL_STATES = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED', 'INTERRUPTED']);
+
+interface AdmissionCursor {
+  runGroupId: string;
+  cursor: string;
+  generation: number;
+}
 
 function safeError(error: unknown): RuntimeApiError {
   const mapped = toRuntimeError(error);
@@ -72,6 +80,7 @@ class RuntimeObservation {
     runGroupId: string,
     listener: (envelope: RuntimeObservationEnvelope) => void,
     onDisposed: (observationId: string) => void,
+    admission?: AdmissionCursor,
   ) {
     const acquired = await manager.acquireReadySession();
     const lookup = await new RuntimeHttpClient(acquired.session).runById(runGroupId);
@@ -94,6 +103,17 @@ class RuntimeObservation {
         false,
       );
     }
+    if (
+      admission &&
+      (admission.generation !== acquired.generation ||
+        compareRuntimeCursors(admission.cursor, lookup.snapshot.cursor) > 0)
+    ) {
+      throw new RuntimeError(
+        'RUNTIME_INVALID_REQUEST',
+        'The admission cursor does not belong to this Runtime session.',
+        false,
+      );
+    }
     controls.reconcile(lookup.snapshot, acquired.generation);
     const observation = new RuntimeObservation(
       manager,
@@ -103,7 +123,9 @@ class RuntimeObservation {
       onDisposed,
       {
         attemptsRevision: 0,
-        cursor: lookup.snapshot.cursor,
+        cursor: admission?.cursor ?? lookup.snapshot.cursor,
+        publisherMessages: [],
+        publisherMessagesTruncated: false,
         controlState: controls.stateFor(runGroupId, acquired.generation),
         error: null,
         health: 'connecting',
@@ -175,6 +197,7 @@ class RuntimeObservation {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.view = { ...this.view, publisherMessages: [] };
     this.generation += 1;
     this.abortController.abort();
     if (this.ackTimer) clearTimeout(this.ackTimer);
@@ -195,6 +218,7 @@ class RuntimeObservation {
       version,
       view: {
         ...this.view,
+        publisherMessages: this.view.publisherMessages.map((entry) => ({ ...entry })),
         snapshot: {
           ...this.view.snapshot,
           runGroup: {
@@ -260,7 +284,35 @@ class RuntimeObservation {
     const relevant = event.runGroupId === this.runGroupId;
     if (relevant) {
       const afterSnapshot = compareRuntimeCursors(event.cursor, this.view.snapshot.cursor) > 0;
-      if (event.type === 'RUN_GROUP_STATE_CHANGED' && afterSnapshot) {
+      if (event.type === 'PUBLISHER_MESSAGE') {
+        if (
+          !this.view.snapshot.deviceExecutions.some(
+            (member) => member.id === event.deviceExecutionId,
+          )
+        ) {
+          throw new RuntimeError(
+            'RUNTIME_INVALID_RESPONSE',
+            'Publisher message refers to an unknown device execution.',
+            false,
+          );
+        }
+        const entries = [
+          ...this.view.publisherMessages,
+          {
+            cursor: event.cursor,
+            occurredAt: event.occurredAt,
+            deviceExecutionId: event.deviceExecutionId,
+            outcome: event.payload.outcome,
+            message: event.payload.message,
+          },
+        ];
+        this.view = {
+          ...this.view,
+          publisherMessages: entries.slice(-MAX_RUNTIME_PUBLISHER_MESSAGES),
+          publisherMessagesTruncated:
+            this.view.publisherMessagesTruncated || entries.length > MAX_RUNTIME_PUBLISHER_MESSAGES,
+        };
+      } else if (event.type === 'RUN_GROUP_STATE_CHANGED' && afterSnapshot) {
         const current = this.view.snapshot.runGroup.status;
         if (!TERMINAL_STATES.has(current) || TERMINAL_STATES.has(event.payload.status)) {
           this.view = {
@@ -425,6 +477,7 @@ class RuntimeObservation {
       ...this.view,
       attemptsRevision: this.view.attemptsRevision + 1,
       cursor: lookup.snapshot.cursor,
+      publisherMessagesTruncated: true,
       liveAttempt: null,
       pendingRetry: null,
       snapshot: lookup.snapshot,
@@ -519,13 +572,34 @@ class RuntimeObservation {
 
 export class RuntimeObservationManager {
   private readonly observations = new Map<string, RuntimeObservation>();
+  private admission: AdmissionCursor | undefined;
 
   constructor(
     private readonly manager: RuntimeProcessManager,
     private readonly controls: RuntimeControlManager = new RuntimeControlManager(manager),
   ) {}
 
-  async observe(runGroupId: string, listener: (envelope: RuntimeObservationEnvelope) => void) {
+  rememberAdmission(snapshot: RuntimeRunSnapshot, generation: number) {
+    this.admission = { runGroupId: snapshot.runGroup.id, cursor: snapshot.cursor, generation };
+  }
+
+  async observe(
+    runGroupId: string,
+    listener: (envelope: RuntimeObservationEnvelope) => void,
+    afterCursor?: string,
+  ) {
+    const parsed = runtimeObserveRunInputSchema.safeParse({ runGroupId, afterCursor });
+    if (
+      !parsed.success ||
+      (afterCursor !== undefined &&
+        (this.admission?.runGroupId !== runGroupId || this.admission.cursor !== afterCursor))
+    ) {
+      throw new RuntimeError(
+        'RUNTIME_INVALID_REQUEST',
+        'A cursor from this run admission is required.',
+        false,
+      );
+    }
     const observation = await RuntimeObservation.create(
       this.manager,
       this.controls,
@@ -536,6 +610,7 @@ export class RuntimeObservationManager {
           this.observations.delete(observationId);
         }
       },
+      afterCursor === undefined ? undefined : this.admission,
     );
     this.observations.set(observation.id, observation);
     return observation.initial();
@@ -557,6 +632,7 @@ export class RuntimeObservationManager {
   }
 
   stopAll() {
+    this.admission = undefined;
     for (const observation of this.observations.values()) observation.dispose();
     this.observations.clear();
   }
