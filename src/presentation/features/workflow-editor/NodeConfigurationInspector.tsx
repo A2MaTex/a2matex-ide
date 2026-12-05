@@ -146,6 +146,11 @@ function ConfiguredInspector(props: {
   const [postDelayEdit, setPostDelayEdit] = useState<{ text: string; invalid: boolean } | null>(
     null,
   );
+  const [waitEdit, setWaitEdit] = useState<{ text: string; invalid: boolean } | null>(null);
+  const queryNode = node.type === 'android.read_text' || node.type === 'android.check_element';
+  const waitSchema = definition.bindingInputs?.waitMs?.valueSchema;
+  const waitBounds = waitSchema?.type === 'integer' ? waitSchema : undefined;
+  const waitError = `Enter a whole number from ${waitBounds?.minimum} to ${waitBounds?.maximum} ms.`;
   const draft = dirty ? pendingDraft : committedDraft;
   const draftWorkflowInputSchema = dirty ? pendingWorkflowInputSchema : workflowInputSchema;
   const draftIssues = useMemo(() => {
@@ -158,8 +163,11 @@ function ConfiguredInspector(props: {
         message: `Enter a whole number from 0 to ${MAX_NODE_POST_DELAY_MS} ms.`,
       });
     }
+    if (dirty && waitEdit?.invalid) {
+      result.push({ field: 'waitMs', storage: 'binding', code: 'invalid', message: waitError });
+    }
     return result;
-  }, [definition, draft, dirty, postDelayEdit]);
+  }, [definition, draft, dirty, postDelayEdit, waitEdit, waitError]);
   const postDelayIssue = draftIssues.find(
     (issue) => issue.field === 'postDelayMs' && issue.storage === 'execution',
   );
@@ -256,6 +264,7 @@ function ConfiguredInspector(props: {
   const cancel = () => {
     setDraft(committedDraft);
     setPostDelayEdit(null);
+    setWaitEdit(null);
     setPendingWorkflowInputSchema(workflowInputSchema);
     setDirty(false);
     onDirtyChange(null);
@@ -273,6 +282,7 @@ function ConfiguredInspector(props: {
     );
     if (applied) {
       setPostDelayEdit(null);
+      setWaitEdit(null);
       setDirty(false);
       toast.success('Node configuration saved');
     } else {
@@ -303,7 +313,11 @@ function ConfiguredInspector(props: {
     return target.editor.name?.trim() || targetDefinition?.displayName || target.type;
   };
   const coordinateSpec = coordinateTargetSpec(draft.config.targetMode, draft.bindingInputs);
-  const selectorSpec = selectorTargetSpec(draft.config.targetMode, draft.bindingInputs);
+  const selectorSpec = selectorTargetSpec(
+    draft.config.targetMode,
+    draft.bindingInputs,
+    definition.type,
+  );
   const packageSpec = packageTargetSpec(definition.type, draft.bindingInputs);
   const hasErrorPolicy = definition.outputPortKeys?.includes('error') ?? false;
 
@@ -461,6 +475,13 @@ function ConfiguredInspector(props: {
               description="Choose where each value comes from. Required inputs must be complete before saving."
               badge={bindingFields.length}
             >
+              {queryNode ? (
+                <p className="text-[11px] leading-4 text-muted-foreground">
+                  {node.type === 'android.read_text'
+                    ? 'Read exposed text from exactly one visible match. Empty text is valid; missing or ambiguous matches fail. No OCR or number conversion.'
+                    : 'Return whether any visible element matches. Use exists in a Switch to choose found or missing; capture failures are errors.'}
+                </p>
+              ) : null}
               {coordinateSpec ? (
                 <CoordinateTargetCard
                   nodeLabel={node.editor.name?.trim() || definition.displayName}
@@ -517,8 +538,56 @@ function ConfiguredInspector(props: {
                     consumerNodeId={node.id}
                     catalog={catalog}
                     errors={schemaIssues('binding', fieldName)}
-                    onChange={(binding) => update(setDraftBinding(draft, fieldName, binding))}
+                    title={queryNode && fieldName === 'selector_id' ? 'Resource ID' : undefined}
+                    description={
+                      queryNode && fieldName === 'selector_id'
+                        ? 'Enter a full resource ID such as com.example:id/submit, pick it from a device, or choose another value source.'
+                        : undefined
+                    }
+                    {...(node.type === 'android.check_element' && fieldName === 'waitMs'
+                      ? {
+                          title: 'Wait up to (ms)',
+                          description:
+                            '0 checks once. Positive waits check immediately, then pause two seconds after each completed absent capture. Capture time counts; very short waits may time out before a check completes. The advanced node timeout can end the search earlier. Pause applies at node boundaries; Cancel interrupts checking.',
+                          defaultLabel: 'Default (0 ms — check once)',
+                          literalPlaceholder: '0 — check once',
+                          numericEdit: {
+                            text:
+                              dirty && waitEdit
+                                ? waitEdit.text
+                                : draft.bindings.waitMs?.kind === 'LITERAL'
+                                  ? String(draft.bindings.waitMs.value ?? '')
+                                  : '',
+                            onChange: (text: string) => {
+                              const number = Number(text);
+                              const invalid =
+                                text !== '' &&
+                                (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text) ||
+                                  !Number.isSafeInteger(number) ||
+                                  (waitBounds?.minimum !== undefined &&
+                                    number < waitBounds.minimum) ||
+                                  (waitBounds?.maximum !== undefined &&
+                                    number > waitBounds.maximum));
+                              setWaitEdit({ text, invalid });
+                              update(
+                                invalid
+                                  ? draft
+                                  : setDraftBindingValue(
+                                      draft,
+                                      fieldName,
+                                      text === '' ? undefined : number,
+                                    ),
+                              );
+                            },
+                          },
+                        }
+                      : {})}
+                    onChange={(binding) => {
+                      if (fieldName === 'waitMs') setWaitEdit(null);
+                      update(setDraftBinding(draft, fieldName, binding));
+                    }}
                     onCreateWorkflowInput={(workflowInput) => {
+                      if (fieldName === 'waitMs') setWaitEdit(null);
                       setPendingWorkflowInputSchema(
                         addWorkflowInputField(draftWorkflowInputSchema, workflowInput),
                       );

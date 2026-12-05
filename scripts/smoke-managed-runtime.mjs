@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { accessSync, constants, mkdtempSync, rmSync } from 'node:fs';
+import { accessSync, constants, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -98,8 +98,39 @@ try {
     false,
   );
   assert.notEqual(withoutDelay.runtimeIr.minimumRuntimeVersion, '0.3.0');
+  const info = await client.runtimeInfo();
+  for (const type of ['android.read_text', 'android.check_element']) {
+    assert.ok(
+      info.supportedNodes.some((node) => node.type === type && node.runtimeHandler === type),
+      `${type} handler is missing from the bundled Runtime`,
+    );
+  }
+  // This public graph is also checked against the authoring/serializer pipeline in Vitest.
+  const graph = JSON.parse(
+    readFileSync(path.join(studioRoot, 'tests/fixtures/element-query-workflow.json'), 'utf8'),
+  );
+  const queries = await client.compile({
+    editorGraph: graph,
+    inputSchema: input.inputSchema,
+  });
+  assert.equal(queries.validation.status, 'VALID');
+  assert.equal(queries.runtimeIr.minimumRuntimeVersion, '0.3.0');
+  assert.equal(queries.runtimeIr.nodes.find((node) => node.id === 'read').timeoutMs, 30000);
+  const check = queries.runtimeIr.nodes.find((node) => node.id === 'check');
+  assert.equal(check.timeoutMs, 330000);
+  assert.equal(Object.hasOwn(check.inputs, 'waitMs'), false);
+  graph.nodes.find((node) => node.id === 'check').bindings.waitMs = { kind: 'LITERAL', value: 0 };
+  const explicitZero = await client.compile({
+    editorGraph: graph,
+    inputSchema: input.inputSchema,
+  });
+  assert.equal(explicitZero.validation.status, 'VALID');
+  assert.deepEqual(explicitZero.runtimeIr.nodes.find((node) => node.id === 'check').inputs.waitMs, {
+    source: 'LITERAL',
+    value: 0,
+  });
   process.stdout.write(
-    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}; post-delay compilation and zero normalization passed.\n`,
+    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}; post-delay and typed query compilation, omitted/default wait and explicit zero passed.\n`,
   );
 } finally {
   try {

@@ -34,6 +34,8 @@ const NODE_ICONS: Record<string, string> = {
   'flow.wait_for_variable': 'hourglass',
   'android.tap': 'mouse-pointer-click',
   'android.input_text': 'keyboard',
+  'android.read_text': 'text-search',
+  'android.check_element': 'scan-search',
   'android.key_event': 'keyboard',
   'android.launch_app': 'smartphone',
   'android.long_press': 'hand',

@@ -10,6 +10,9 @@ interface SchemaValueFieldProps {
   onChange(value: JsonValue | undefined): void;
   /** The caller already shows the field name (binding fields). */
   hideLabel?: boolean;
+  placeholder?: string;
+  /** Preserve a numeric draft's raw text while its parent owns validation. */
+  numericEdit?: { text: string; onChange(text: string): void };
 }
 
 function titleFromName(name: string) {
@@ -35,6 +38,8 @@ export function SchemaValueField({
   errors,
   onChange,
   hideLabel = false,
+  placeholder,
+  numericEdit,
 }: SchemaValueFieldProps) {
   const inputClass =
     (hideLabel ? '' : 'mt-1.5 ') +
@@ -75,14 +80,22 @@ export function SchemaValueField({
       ) : (
         <input
           id={id}
-          type={schema.type === 'integer' || schema.type === 'number' ? 'number' : 'text'}
-          value={value === undefined ? '' : String(value)}
+          type={
+            !numericEdit && (schema.type === 'integer' || schema.type === 'number')
+              ? 'number'
+              : 'text'
+          }
+          aria-invalid={errors.length > 0}
+          inputMode={numericEdit ? 'decimal' : undefined}
+          value={numericEdit ? numericEdit.text : value === undefined ? '' : String(value)}
+          placeholder={placeholder}
           min={schema.type === 'integer' || schema.type === 'number' ? schema.minimum : undefined}
           max={schema.type === 'integer' || schema.type === 'number' ? schema.maximum : undefined}
           minLength={schema.type === 'string' ? schema.minLength : undefined}
           maxLength={schema.type === 'string' ? schema.maxLength : undefined}
           pattern={schema.type === 'string' ? schema.pattern : undefined}
           onChange={(event) => {
+            if (numericEdit) return numericEdit.onChange(event.target.value);
             if (!event.target.value) return onChange(undefined);
             if (schema.type === 'integer' || schema.type === 'number') {
               const number = Number(event.target.value);

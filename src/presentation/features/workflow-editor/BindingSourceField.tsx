@@ -31,6 +31,11 @@ interface BindingSourceFieldProps {
   errors: readonly string[];
   onChange(binding: WorkflowBinding | undefined): void;
   onCreateWorkflowInput(input: WorkflowInputField): void;
+  title?: string;
+  description?: string;
+  defaultLabel?: string;
+  literalPlaceholder?: string;
+  numericEdit?: { text: string; onChange(text: string): void };
 }
 
 const labels: Record<WorkflowBindingKind, string> = {
@@ -105,7 +110,13 @@ export function BindingSourceField({
   errors,
   onChange,
   onCreateWorkflowInput,
+  title,
+  description,
+  defaultLabel,
+  literalPlaceholder,
+  numericEdit,
 }: BindingSourceFieldProps) {
+  const fieldTitle = title ?? titleFromName(input.name);
   const kinds = Object.keys(input.bindingKinds) as WorkflowBindingKind[];
   const kind =
     workflowBindingKind(binding) ?? (input.required ? preferredBindingKind(input) : undefined);
@@ -136,12 +147,15 @@ export function BindingSourceField({
         ? 'number'
         : (literalTypes[0] ?? 'string');
   const emptyLiteralBinding = input.required ? { kind: 'LITERAL' } : undefined;
+  const showSchemaLiteral = Boolean(
+    (kind === 'LITERAL' || (!kind && defaultLabel)) && input.valueSchema,
+  );
 
   return (
     <div className="binding-field min-w-0 space-y-1.5 text-sm" data-invalid={errors.length > 0}>
       <div className="flex items-center gap-2">
         <label htmlFor={`${id}-literal`} className="min-w-0 flex-1 truncate text-xs font-medium">
-          {titleFromName(input.name)}
+          {fieldTitle}
           {input.required ? (
             <span className="ml-0.5 text-destructive" aria-label="required">
               *
@@ -150,7 +164,7 @@ export function BindingSourceField({
         </label>
         <select
           id={`${id}-kind`}
-          aria-label={`${titleFromName(input.name)} value source`}
+          aria-label={`${fieldTitle} value source`}
           title="Value source"
           value={kind ?? ''}
           onChange={(event) => {
@@ -169,7 +183,7 @@ export function BindingSourceField({
           }}
           className="binding-source-select h-6 max-w-[55%] shrink-0 cursor-pointer rounded-md border-0 bg-transparent pr-1 text-right text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {!input.required ? <option value="">Not set</option> : null}
+          {!input.required ? <option value="">{defaultLabel ?? 'Not set'}</option> : null}
           {kinds.map((entry) => (
             <option key={entry} value={entry}>
               {labels[entry]}
@@ -178,17 +192,22 @@ export function BindingSourceField({
         </select>
       </div>
 
-      {kind === 'LITERAL' && input.valueSchema ? (
+      {description ? (
+        <p className="text-[11px] leading-4 text-muted-foreground">{description}</p>
+      ) : null}
+      {showSchemaLiteral && input.valueSchema ? (
         <div>
           <SchemaValueField
             hideLabel
             id={`${id}-literal`}
             name={input.name}
-            schema={input.valueSchema}
+            schema={{ ...input.valueSchema, title: fieldTitle }}
+            placeholder={literalPlaceholder}
+            numericEdit={numericEdit}
             value={selectedBinding?.value}
-            errors={[]}
+            errors={errors}
             onChange={(value) =>
-              onChange(value === undefined ? emptyLiteralBinding : { kind, value })
+              onChange(value === undefined ? emptyLiteralBinding : { kind: 'LITERAL', value })
             }
           />
         </div>
@@ -322,11 +341,12 @@ export function BindingSourceField({
           </datalist>
         </div>
       ) : null}
-      {errors.map((message) => (
-        <p key={message} className="text-[11px] leading-4 text-destructive">
-          {message}
-        </p>
-      ))}
+      {!showSchemaLiteral &&
+        errors.map((message) => (
+          <p key={message} className="text-[11px] leading-4 text-destructive">
+            {message}
+          </p>
+        ))}
     </div>
   );
 }

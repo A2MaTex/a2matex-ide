@@ -24,7 +24,9 @@ export function defaultNodeValuesFor(definition: NodeDefinition): {
   for (const [name, property] of Object.entries(definition.properties.properties)) {
     if (property.default === undefined) continue;
     if (property.storage === 'config') config[name] = structuredClone(property.default);
-    else bindings[name] = literalBinding(property.default);
+    else if (definition.bindingInputs?.[name]?.required !== false) {
+      bindings[name] = literalBinding(property.default);
+    }
   }
   for (const [name, property] of Object.entries(definition.configSchema?.properties ?? {})) {
     if (property.default !== undefined && !Object.hasOwn(config, name)) {
@@ -37,7 +39,7 @@ export function defaultNodeValuesFor(definition: NodeDefinition): {
   }
   for (const [name, input] of Object.entries(bindingInputsFor(definition, config))) {
     if (Object.hasOwn(bindings, name)) continue;
-    if (input.valueSchema?.default !== undefined && input.bindingKinds.LITERAL) {
+    if (input.required && input.valueSchema?.default !== undefined && input.bindingKinds.LITERAL) {
       bindings[name] = literalBinding(input.valueSchema.default);
       continue;
     }
