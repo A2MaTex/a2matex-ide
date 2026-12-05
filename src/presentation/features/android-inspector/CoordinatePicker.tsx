@@ -657,7 +657,7 @@ export function CoordinatePickerDialog({
               </Button>
               <Button size="sm" onClick={apply} disabled={!complete}>
                 {selector
-                  ? 'Use this element'
+                  ? 'Use this resource ID'
                   : packageTarget
                     ? 'Use this app'
                     : `Use ${spec.slots.length === 1 ? 'this point' : 'these points'}`}
@@ -770,15 +770,30 @@ export function SelectorTargetCard({
 }) {
   const [open, setOpen] = useState(false);
   const current = readSelectorValue(spec, bindings);
+  const binding = bindings[spec.field];
+  const reference =
+    binding?.kind === 'WORKFLOW_INPUT'
+      ? `Workflow input · ${binding.inputName || 'Choose an input'}`
+      : binding?.kind === 'NODE_OUTPUT'
+        ? `Node output · ${binding.nodeId || 'Choose a node'} · ${binding.field || 'Choose a field'}`
+        : binding?.kind === 'FLOW_VARIABLE' || binding?.kind === 'GLOBAL_VARIABLE'
+          ? `${binding.kind === 'FLOW_VARIABLE' ? 'Flow' : 'Run-group'} variable · ${binding.name || 'Choose a variable'}`
+          : null;
   return (
     <div className="flex items-center gap-3 rounded-lg border border-dashed border-border bg-secondary/40 p-2.5">
       <span className="grid size-9 shrink-0 place-items-center rounded-md bg-card text-[var(--g-blue,#1a73e8)]">
         <MousePointerClick className="size-4" />
       </span>
       <div className="min-w-0 flex-1 text-xs">
-        <div className="font-medium">{current ? 'Element picked' : 'Pick element on device'}</div>
+        <div className="font-medium">
+          {reference
+            ? 'Resource ID from binding'
+            : current
+              ? 'Resource ID selected'
+              : 'Pick element on device'}
+        </div>
         <div className="truncate font-mono text-[11px] text-muted-foreground">
-          {current ?? 'Its resource ID becomes the selector'}
+          {reference ?? current ?? 'Its resource ID becomes the selector'}
         </div>
       </div>
       <Button
@@ -787,7 +802,7 @@ export function SelectorTargetCard({
         className="h-8 shrink-0"
         onClick={() => setOpen(true)}
       >
-        <MousePointerClick /> {current ? 'Re-pick' : 'Pick'}
+        <MousePointerClick /> {current ? 'Re-pick' : 'Pick from device'}
       </Button>
       {open
         ? createPortal(

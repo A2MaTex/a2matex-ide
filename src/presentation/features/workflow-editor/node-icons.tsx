@@ -15,6 +15,8 @@ import {
   Move,
   MessageSquareText,
   Workflow,
+  TextSearch,
+  ScanSearch,
 } from 'lucide-react';
 
 export function NodeIcon({ icon, className }: { icon: string; className?: string }) {
@@ -33,6 +35,10 @@ export function NodeIcon({ icon, className }: { icon: string; className?: string
       return <Hourglass className={className} />;
     case 'mouse-pointer-click':
       return <MousePointerClick className={className} />;
+    case 'text-search':
+      return <TextSearch className={className} />;
+    case 'scan-search':
+      return <ScanSearch className={className} />;
     case 'keyboard':
       return <Keyboard className={className} />;
     case 'smartphone':

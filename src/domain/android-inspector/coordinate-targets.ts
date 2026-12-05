@@ -127,13 +127,19 @@ export interface PackageTargetSpec {
   pattern?: string;
 }
 
-/** SELECTOR_ID mode: the string field that takes an element resource id (pkg:id/name). */
+/** Selector-targeted actions and query nodes share a string resource-ID picker. */
 export function selectorTargetSpec(
   targetMode: unknown,
   bindingInputs: Record<string, BindingInputDefinition>,
+  nodeType?: string,
 ): SelectorTargetSpec | null {
-  if (targetMode !== 'SELECTOR_ID') return null;
-  const field = Object.keys(bindingInputs).find((name) => /^selector(_id|Id)?$/.test(name));
+  const query = nodeType === 'android.read_text' || nodeType === 'android.check_element';
+  if (!query && targetMode !== 'SELECTOR_ID') return null;
+  const field = query
+    ? bindingInputs.selector_id
+      ? 'selector_id'
+      : undefined
+    : Object.keys(bindingInputs).find((name) => /^selector(_id|Id)?$/.test(name));
   if (!field) return null;
   const schema = bindingInputs[field].valueSchema;
   if (schema && schema.type !== 'string') return null;

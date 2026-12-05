@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "entryNodeId": "start",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "flow.start",
+      "config": {},
+      "bindings": {},
+      "errorPolicy": "STOP",
+      "editor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "read",
+      "type": "android.read_text",
+      "config": {},
+      "bindings": {
+        "selector_id": {
+          "kind": "LITERAL",
+          "value": "com.example:id/public_fixture"
+        }
+      },
+      "errorPolicy": "STOP",
+      "editor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "input",
+      "type": "android.input_text",
+      "config": {},
+      "bindings": {
+        "text": {
+          "kind": "NODE_OUTPUT",
+          "nodeId": "read",
+          "field": "text"
+        }
+      },
+      "errorPolicy": "STOP",
+      "editor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "check",
+      "type": "android.check_element",
+      "config": {},
+      "bindings": {
+        "selector_id": {
+          "kind": "LITERAL",
+          "value": "com.example:id/public_fixture"
+        }
+      },
+      "errorPolicy": "STOP",
+      "editor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "branch",
+      "type": "flow.switch",
+      "config": {
+        "rules": [
+          {
+            "id": "11111111-1111-4111-8111-111111111111",
+            "operator": "IS_TRUE"
+          }
+        ]
+      },
+      "bindings": {
+        "value": {
+          "kind": "NODE_OUTPUT",
+          "nodeId": "check",
+          "field": "exists"
+        }
+      },
+      "errorPolicy": "STOP",
+      "editor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "end",
+      "type": "flow.end",
+      "config": {},
+      "bindings": {},
+      "errorPolicy": "STOP",
+      "editor": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "sourceNodeId": "start",
+      "sourcePort": "success",
+      "targetNodeId": "read"
+    },
+    {
+      "id": "e2",
+      "sourceNodeId": "read",
+      "sourcePort": "success",
+      "targetNodeId": "input"
+    },
+    {
+      "id": "e3",
+      "sourceNodeId": "input",
+      "sourcePort": "success",
+      "targetNodeId": "check"
+    },
+    {
+      "id": "e4",
+      "sourceNodeId": "check",
+      "sourcePort": "success",
+      "targetNodeId": "branch"
+    },
+    {
+      "id": "e5",
+      "sourceNodeId": "branch",
+      "sourcePort": "11111111-1111-4111-8111-111111111111",
+      "targetNodeId": "end"
+    },
+    {
+      "id": "e6",
+      "sourceNodeId": "branch",
+      "sourcePort": "default",
+      "targetNodeId": "end"
+    }
+  ]
+}

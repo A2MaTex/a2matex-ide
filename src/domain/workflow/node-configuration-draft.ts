@@ -69,7 +69,7 @@ function withBindingDefaults(
       ((existing?.kind === 'FLOW_VARIABLE' || existing?.kind === 'GLOBAL_VARIABLE') &&
         existing.name === '');
     if (existing && !(preferred === 'LITERAL' && unresolvedReference)) continue;
-    if (input.valueSchema?.default !== undefined && input.bindingKinds.LITERAL) {
+    if (input.required && input.valueSchema?.default !== undefined && input.bindingKinds.LITERAL) {
       result[field] = literalBinding(input.valueSchema.default);
       continue;
     }
