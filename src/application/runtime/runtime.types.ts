@@ -3,6 +3,16 @@ import type { JsonValue } from '@shared/types/json-value';
 import type { ProjectSnapshot } from '@application/project/project-repository';
 import type { WorkflowValidationOutput } from '@application/workflow-validation/workflow-validation.types';
 
+export const MAX_RUNTIME_PUBLISHER_MESSAGES = 100;
+
+export interface RuntimePublisherMessage {
+  cursor: string;
+  occurredAt: string;
+  deviceExecutionId: string;
+  outcome: 'SUCCESS' | 'FAILURE';
+  message: string;
+}
+
 export type RuntimeState = 'STOPPED' | 'STARTING' | 'READY' | 'STOPPING' | 'FAILED';
 
 export interface RuntimeStatus {
@@ -153,6 +163,14 @@ export interface RuntimeNodeAttemptPage {
 export type RuntimeExecutionEvent =
   | {
       cursor: string;
+      type: 'PUBLISHER_MESSAGE';
+      occurredAt: string;
+      runGroupId: string;
+      deviceExecutionId: string;
+      payload: { outcome: 'SUCCESS' | 'FAILURE'; message: string };
+    }
+  | {
+      cursor: string;
       type: 'RUN_GROUP_STATE_CHANGED';
       occurredAt: string;
       runGroupId: string;
@@ -213,6 +231,8 @@ export interface RuntimeRetryFact {
 }
 
 export interface RuntimeObservationView {
+  publisherMessages: RuntimePublisherMessage[];
+  publisherMessagesTruncated: boolean;
   attemptsRevision: number;
   cursor: string;
   controlState: RuntimeControlState;
@@ -330,6 +350,7 @@ export interface RuntimeOperations {
   observeRun(
     runGroupId: string,
     listener: (envelope: RuntimeObservationEnvelope) => void,
+    afterCursor?: string,
   ): Promise<RuntimeObservationStart>;
   refreshDevices(): Promise<RuntimeDevice[]>;
   resumeAutomaticWork(): void;

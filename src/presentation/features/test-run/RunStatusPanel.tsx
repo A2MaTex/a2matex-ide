@@ -85,6 +85,11 @@ export function RunStatusPanel({
   const selectedAttempt =
     nodeAttempt ?? state.attempts.find((attempt) => attempt.id === state.selectedAttemptId) ?? null;
   const control = state.controlState;
+  const publisherMessages = state.publisherMessages.filter(
+    (entry) =>
+      !state.selectedDeviceExecutionId ||
+      entry.deviceExecutionId === state.selectedDeviceExecutionId,
+  );
   const { canCancel, canPause, canResume, staleControl, terminalRun } =
     runControlAvailability(state);
   return (
@@ -234,6 +239,48 @@ export function RunStatusPanel({
               </div>
             ))}
           </div>
+
+          <section
+            aria-label="Publisher messages"
+            className="mt-4 rounded-md border border-border bg-background/40 p-3"
+          >
+            <h3 className="font-medium text-foreground">Publisher messages</h3>
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              {selectedExecution
+                ? `Device: ${selectedExecution.adbSerial}`
+                : 'Recent messages for this run'}
+            </p>
+            {state.publisherMessagesTruncated ? (
+              <p role="status" className="mt-2 text-muted-foreground">
+                Only recent messages are available.
+              </p>
+            ) : null}
+            {publisherMessages.length ? (
+              <ol className="mt-2 max-h-64 space-y-2 overflow-auto">
+                {publisherMessages.map((entry) => (
+                  <li key={entry.cursor} className="rounded border border-border p-2">
+                    <div className="flex gap-2 text-[10px] text-muted-foreground">
+                      <time dateTime={entry.occurredAt}>{displayTimestamp(entry.occurredAt)}</time>
+                      <span
+                        className={
+                          entry.outcome === 'SUCCESS' ? 'text-success' : 'text-destructive'
+                        }
+                      >
+                        {entry.outcome === 'SUCCESS' ? 'Success' : 'Failure'}
+                      </span>
+                    </div>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-secondary-foreground">
+                      {entry.message}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-2 text-muted-foreground">
+                No publisher messages received for this device.
+              </p>
+            )}
+          </section>
 
           {selectedExecution && selectedAttempt ? (
             <div className="mt-4 rounded-md border border-border bg-background/60 p-3">

@@ -19,6 +19,11 @@ import {
 } from '@domain/workflow/workflow-inputs';
 import type { JsonValue } from '@shared/types/json-value';
 import { SchemaValueField } from '@presentation/features/workflow-editor/SchemaValueField';
+import { InfoTooltip } from '@presentation/components/ui/info-tooltip';
+import {
+  BINDING_SOURCE_GUIDES,
+  fieldGuide,
+} from '@presentation/features/workflow-editor/inspector-guidance';
 
 interface BindingSourceFieldProps {
   id: string;
@@ -147,6 +152,7 @@ export function BindingSourceField({
         ? 'number'
         : (literalTypes[0] ?? 'string');
   const emptyLiteralBinding = input.required ? { kind: 'LITERAL' } : undefined;
+  const nodeType = workflow.nodes.find((node) => node.id === consumerNodeId)?.type;
   const showSchemaLiteral = Boolean(
     (kind === 'LITERAL' || (!kind && defaultLabel)) && input.valueSchema,
   );
@@ -162,6 +168,32 @@ export function BindingSourceField({
             </span>
           ) : null}
         </label>
+        <InfoTooltip label={fieldTitle}>
+          {input.valueSchema
+            ? fieldGuide(
+                input.name,
+                { ...input.valueSchema, description: description || input.valueSchema.description },
+                nodeType,
+              )
+            : description || fieldGuide(input.name, undefined, nodeType)}
+          {'\n\nValue sources\n'}
+          {kinds.map((entry) => `${labels[entry]}: ${BINDING_SOURCE_GUIDES[entry]}`).join('\n')}
+          {
+            '\nLiteral types: text preserves characters, number is numeric, and boolean is true or false.'
+          }
+          {!input.required
+            ? '\nNot set keeps this optional input omitted and uses its default when one exists.'
+            : ''}
+          {kind === 'WORKFLOW_INPUT'
+            ? `\n${
+                workflowInputs.length > 0
+                  ? 'The user enters this value for each device when starting a Test Run.'
+                  : workflowInputCount === 0
+                    ? 'No run inputs exist yet. Creating this input adds it to the Test Run form.'
+                    : 'No compatible run input exists. Create one here.'
+              }`
+            : ''}
+        </InfoTooltip>
         <select
           id={`${id}-kind`}
           aria-label={`${fieldTitle} value source`}
@@ -192,9 +224,6 @@ export function BindingSourceField({
         </select>
       </div>
 
-      {description ? (
-        <p className="text-[11px] leading-4 text-muted-foreground">{description}</p>
-      ) : null}
       {showSchemaLiteral && input.valueSchema ? (
         <div>
           <SchemaValueField
@@ -293,15 +322,6 @@ export function BindingSourceField({
               ))}
             </select>
           )}
-          <p className="text-[10px] leading-4 text-muted-foreground">
-            {workflowInputs.length > 0
-              ? 'The user enters this value for each device when starting a Test Run.'
-              : workflowInputCount === 0
-                ? 'No run inputs exist yet. Creating this input adds it to the Test Run form.'
-                : input.valueSchema
-                  ? `No ${input.required ? 'required ' : ''}${input.valueSchema.type} run input exists. Create a compatible one here.`
-                  : 'No compatible run input exists. Create one here.'}
-          </p>
         </div>
       ) : kind === 'NODE_OUTPUT' ? (
         <div>

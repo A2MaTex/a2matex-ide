@@ -415,7 +415,11 @@ export class RuntimeProcessManager {
   }
 
   async withReadyRuntime<T>(
-    operation: (client: RuntimeHttpClient, info: RuntimeInfo) => Promise<T>,
+    operation: (
+      client: RuntimeHttpClient,
+      info: RuntimeInfo,
+      sessionGeneration: number,
+    ) => Promise<T>,
   ) {
     const operationGeneration = this.workGeneration;
     let runtime = await this.ensureReady();
@@ -424,7 +428,7 @@ export class RuntimeProcessManager {
       const client = new RuntimeHttpClient(runtime.session);
       try {
         const info = await client.runtimeInfo();
-        const result = await operation(client, info);
+        const result = await operation(client, info, runtime.generation);
         this.assertWorkGeneration(operationGeneration);
         return result;
       } catch (error) {

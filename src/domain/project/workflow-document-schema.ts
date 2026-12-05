@@ -8,6 +8,7 @@ import {
   type WorkflowNode,
 } from '@domain/project/project';
 import { jsonValueSchema } from '@domain/schema/json-value-schema';
+import { nodeMessagesSchema } from '@domain/workflow/node-messages';
 
 export const workflowNodeSchema = z
   .object({
@@ -29,6 +30,7 @@ export const workflowNodeSchema = z
     ),
     timeoutMs: z.number().int().min(1).max(600_000).optional(),
     postDelayMs: z.number().int().min(0).max(MAX_NODE_POST_DELAY_MS).optional(),
+    messages: nodeMessagesSchema.optional(),
     retryPolicy: z
       .object({
         maxAttempts: z.number().int().min(1).max(3).optional(),

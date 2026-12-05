@@ -35,6 +35,7 @@ import {
 import type { WorkflowBinding } from '@domain/project/project';
 import type { BindingInputDefinition } from '@domain/workflow/node-definition';
 import { Button } from '@presentation/components/ui/button';
+import { InfoTooltip } from '@presentation/components/ui/info-tooltip';
 import {
   snapshotImageUrl,
   useAndroidCaptureStore,
@@ -343,6 +344,10 @@ export function CoordinatePickerDialog({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // Help closes first, without closing the picker or applying a selection.
+      if (event.key === 'Escape' && document.querySelector('[data-info-tooltip]')) return;
+      if (event.target instanceof Element && event.target.closest('[data-info-tooltip-trigger]'))
+        return;
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -407,17 +412,19 @@ export function CoordinatePickerDialog({
             <Crosshair className="size-4" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 id="coordinate-picker-title" className="text-sm font-semibold">
-              {selector ? 'Pick element' : packageTarget ? 'Pick app' : 'Pick coordinates'} ·{' '}
-              {nodeLabel}
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              {selector
-                ? 'Click an element on the device screen. Its resource ID is used as the selector.'
-                : packageTarget
-                  ? 'Click any element in the app you want to launch. Its package name will be used.'
-                  : `Click on the device screen. Values are saved in ${unitLabel}.`}
-            </p>
+            <div className="flex items-center gap-1">
+              <h2 id="coordinate-picker-title" className="text-sm font-semibold">
+                {selector ? 'Pick element' : packageTarget ? 'Pick app' : 'Pick coordinates'} ·{' '}
+                {nodeLabel}
+              </h2>
+              <InfoTooltip label="Device picker">
+                {selector
+                  ? 'Click an element on the device screen. Its resource ID is used as the selector.'
+                  : packageTarget
+                    ? 'Click any element in the app you want to launch. Its package name will be used.'
+                    : `Click on the device screen. Values are saved in ${unitLabel}.`}
+              </InfoTooltip>
+            </div>
           </div>
           <button
             type="button"
@@ -461,20 +468,22 @@ export function CoordinatePickerDialog({
                         ? 'No usable Android device'
                         : 'Choose a device and capture its screen'}
                 </p>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  {usableDevices.length === 0 && listState !== 'loading'
-                    ? 'Start an emulator (LDPlayer) or connect a phone with USB debugging, then refresh.'
-                    : 'The screen is captured once; recapture after the app on the device changes.'}
-                </p>
               </div>
             )}
           </div>
 
           <aside className="flex w-[400px] shrink-0 flex-col border-l border-border">
             <div className="space-y-2 border-b border-border p-4">
-              <label htmlFor="coordinate-picker-device" className="text-xs font-medium">
-                Device
-              </label>
+              <div className="flex items-center gap-1">
+                <label htmlFor="coordinate-picker-device" className="text-xs font-medium">
+                  Device
+                </label>
+                <InfoTooltip label="Picker device">
+                  Start an emulator or connect and authorize a phone with USB debugging, then
+                  refresh. Choose a usable device and capture its screen. Captures are still images;
+                  recapture after the app changes.
+                </InfoTooltip>
+              </div>
               <div className="flex gap-1.5">
                 <select
                   id="coordinate-picker-device"
@@ -530,8 +539,13 @@ export function CoordinatePickerDialog({
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
               {selector || packageTarget ? (
                 <div className="space-y-2">
-                  <div className="text-xs font-medium">
+                  <div className="flex items-center gap-1 text-xs font-medium">
                     {selector ? 'Selector' : 'Application package'}
+                    <InfoTooltip label={selector ? 'Selector selection' : 'App selection'}>
+                      {selector
+                        ? "Hover the screen to see each element's resource ID, then click one. Only a real resource ID can be used; visible text alone is not a selector."
+                        : 'Open the target app on the device, then click an element inside it. Picking its home-screen icon may select the launcher package instead.'}
+                    </InfoTooltip>
                   </div>
                   {chosen ? (
                     <div
@@ -569,10 +583,6 @@ export function CoordinatePickerDialog({
                       <span className="font-mono">
                         {(selector ? selectorValue : packageValue) ?? 'Not set'}
                       </span>
-                      <br />
-                      {selector
-                        ? "Hover the screen to see each element's resource ID, then click one."
-                        : 'Open the target app on the device, then click any element inside it.'}
                     </p>
                   )}
                 </div>
@@ -629,9 +639,9 @@ export function CoordinatePickerDialog({
                 <span>
                   <span className="flex items-center gap-1.5 text-xs font-medium">
                     <Magnet className="size-3.5" /> Snap to element center
-                  </span>
-                  <span className="block text-[11px] leading-4 text-muted-foreground">
-                    Uses the middle of the element under the pointer instead of the exact point.
+                    <InfoTooltip label="Snap to element center">
+                      Uses the middle of the element under the pointer instead of the exact point.
+                    </InfoTooltip>
                   </span>
                 </span>
               </label>
@@ -712,7 +722,13 @@ export function CoordinateTargetCard({
         </span>
       )}
       <div className="min-w-0 flex-1 text-xs">
-        <div className="font-medium">{anySet ? 'Picked on device' : 'Pick on device'}</div>
+        <div className="flex items-center gap-1 font-medium">
+          {anySet ? 'Picked on device' : 'Pick on device'}
+          <InfoTooltip label="Coordinate picker">
+            Capture a device screen, select each point, then apply it to the draft. Percent
+            coordinates adapt to each device’s screen; pixel coordinates use its resolution.
+          </InfoTooltip>
+        </div>
         <div className="truncate text-[11px] text-muted-foreground">
           {anySet
             ? spec.slots
@@ -722,7 +738,7 @@ export function CoordinateTargetCard({
                     formatSlotValue(values[slot.key], spec.unit),
                 )
                 .join(' → ')
-            : 'Click on the emulator screen'}
+            : 'No points selected'}
         </div>
       </div>
       <Button
@@ -785,15 +801,19 @@ export function SelectorTargetCard({
         <MousePointerClick className="size-4" />
       </span>
       <div className="min-w-0 flex-1 text-xs">
-        <div className="font-medium">
+        <div className="flex items-center gap-1 font-medium">
           {reference
             ? 'Resource ID from binding'
             : current
               ? 'Resource ID selected'
               : 'Pick element on device'}
+          <InfoTooltip label="Resource ID picker">
+            Pick a visible element with a resource ID. Applying it replaces the current value source
+            with a fixed resource ID. Cancel keeps the existing binding.
+          </InfoTooltip>
         </div>
         <div className="truncate font-mono text-[11px] text-muted-foreground">
-          {reference ?? current ?? 'Its resource ID becomes the selector'}
+          {reference ?? current ?? 'No resource ID selected'}
         </div>
       </div>
       <Button
@@ -849,9 +869,15 @@ export function PackageTargetCard({
         <Smartphone className="size-4" />
       </span>
       <div className="min-w-0 flex-1 text-xs">
-        <div className="font-medium">{current ? 'App picked' : 'Pick app on device'}</div>
+        <div className="flex items-center gap-1 font-medium">
+          {current ? 'App picked' : 'Pick app on device'}
+          <InfoTooltip label="App package picker">
+            Open the target app, then pick an element inside it. Its package name is used, not its
+            display name. Picking a launcher icon may identify the launcher instead.
+          </InfoTooltip>
+        </div>
         <div className="truncate font-mono text-[11px] text-muted-foreground">
-          {current ?? 'Pick any element to use its package name'}
+          {current ?? 'No app selected'}
         </div>
       </div>
       <Button

@@ -231,16 +231,20 @@ export function registerRuntimeHandlers(
     const senderId = event.sender.id;
     stopSenderObservation(senderId);
     let observationId = '';
-    const result = await runtime.observeRun(input.data.runGroupId, (envelope) => {
-      options.runs.acceptObservation(envelope.view.snapshot, envelope.view.cursor);
-      if (
-        !event.sender.isDestroyed() &&
-        observationId === envelope.observationId &&
-        observations.get(senderId) === observationId
-      ) {
-        event.sender.send(IPC_CHANNELS.runtimeObservationChanged, envelope);
-      }
-    });
+    const result = await runtime.observeRun(
+      input.data.runGroupId,
+      (envelope) => {
+        options.runs.acceptObservation(envelope.view.snapshot, envelope.view.cursor);
+        if (
+          !event.sender.isDestroyed() &&
+          observationId === envelope.observationId &&
+          observations.get(senderId) === observationId
+        ) {
+          event.sender.send(IPC_CHANNELS.runtimeObservationChanged, envelope);
+        }
+      },
+      input.data.afterCursor,
+    );
     observationId = result.observationId;
     options.runs.acceptObservation(
       result.initialView.view.snapshot,
