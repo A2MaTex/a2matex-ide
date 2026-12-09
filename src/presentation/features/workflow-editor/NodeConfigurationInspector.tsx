@@ -43,7 +43,7 @@ import { switchRules, type NodeDefinition } from '@domain/workflow/node-definiti
 import { defaultBindingFor, preferredBindingKind } from '@domain/workflow/workflow-binding';
 import { addWorkflowInputField, type WorkflowInputField } from '@domain/workflow/workflow-inputs';
 import type { WorkflowCommand } from '@domain/workflow/workflow-commands';
-import type { WorkflowIssue } from '@domain/workflow/workflow-validator';
+import { validateBindingReferences, type WorkflowIssue } from '@domain/workflow/workflow-validator';
 import type { JsonValue } from '@shared/types/json-value';
 import { nodeMessageBytes } from '@domain/workflow/node-messages';
 import { Button } from '@presentation/components/ui/button';
@@ -163,6 +163,28 @@ function ConfiguredInspector(props: {
   const draftWorkflowInputSchema = dirty ? pendingWorkflowInputSchema : workflowInputSchema;
   const draftIssues = useMemo(() => {
     const result = validateNodeConfigurationDraft(draft, definition);
+    if (definition.targeting) {
+      const prospectiveNode = { ...node, config: draft.config, bindings: draft.bindings };
+      const prospectiveWorkflow = {
+        ...workflow,
+        nodes: workflow.nodes.map((entry) => (entry.id === node.id ? prospectiveNode : entry)),
+      };
+      for (const issue of validateBindingReferences(
+        prospectiveWorkflow,
+        prospectiveNode,
+        definition,
+        catalog,
+        draftWorkflowInputSchema,
+      )) {
+        const field = issue.propertyPath?.slice('bindings.'.length);
+        if (
+          field &&
+          !result.some((entry) => entry.storage === 'binding' && entry.field === field)
+        ) {
+          result.push({ field, storage: 'binding', code: 'invalid', message: issue.message });
+        }
+      }
+    }
     if (dirty && postDelayEdit?.invalid) {
       result.push({
         field: 'postDelayMs',
@@ -175,7 +197,18 @@ function ConfiguredInspector(props: {
       result.push({ field: 'waitMs', storage: 'binding', code: 'invalid', message: waitError });
     }
     return result;
-  }, [definition, draft, dirty, postDelayEdit, waitEdit, waitError]);
+  }, [
+    definition,
+    draft,
+    dirty,
+    postDelayEdit,
+    waitEdit,
+    waitError,
+    node,
+    workflow,
+    catalog,
+    draftWorkflowInputSchema,
+  ]);
   const postDelayIssue = draftIssues.find(
     (issue) => issue.field === 'postDelayMs' && issue.storage === 'execution',
   );
@@ -320,6 +353,14 @@ function ConfiguredInspector(props: {
     const targetDefinition = catalog.find((candidate) => candidate.type === target.type);
     return target.editor.name?.trim() || targetDefinition?.displayName || target.type;
   };
+  const nodeLabels = Object.fromEntries(
+    workflow.nodes.map((entry) => [
+      entry.id,
+      entry.editor.name?.trim() ||
+        catalog.find((candidate) => candidate.type === entry.type)?.displayName ||
+        entry.id,
+    ]),
+  );
   const coordinateSpec = coordinateTargetSpec(draft.config.targetMode, draft.bindingInputs);
   const selectorSpec = selectorTargetSpec(
     draft.config.targetMode,
@@ -454,11 +495,13 @@ function ConfiguredInspector(props: {
                   schema={schema}
                   value={draft.config[name]}
                   errors={schemaIssues('config', name)}
-                  onChange={(value) =>
-                    name === 'targetMode' && typeof value === 'string' && definition.targeting
-                      ? update(selectDraftTargetMode(draft, definition, value))
-                      : update(setDraftConfigValue(draft, name, value))
-                  }
+                  onChange={(value) => {
+                    const next =
+                      name === 'targetMode' && typeof value === 'string' && definition.targeting
+                        ? selectDraftTargetMode(draft, definition, value)
+                        : setDraftConfigValue(draft, name, value);
+                    if (next !== draft) update(next);
+                  }}
                 />
               ))}
             </InspectorSection>
@@ -498,6 +541,7 @@ function ConfiguredInspector(props: {
                 <CoordinateTargetCard
                   nodeLabel={node.editor.name?.trim() || definition.displayName}
                   spec={coordinateSpec}
+                  nodeLabels={nodeLabels}
                   bindings={draft.bindings}
                   bindingInputs={draft.bindingInputs}
                   onApply={(values) => {

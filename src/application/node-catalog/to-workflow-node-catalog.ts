@@ -321,7 +321,14 @@ export function toWorkflowNodeCatalog(nodes: readonly CatalogNodeDefinition[]): 
       bindingInputs: toBindingInputs(node),
       outputSchema,
       configSchema,
-      ...(node.targeting ? { targeting: structuredClone(node.targeting) } : {}),
+      ...(node.targeting
+        ? {
+            targeting: {
+              ...structuredClone(node.targeting),
+              bindingKinds: bindingKinds(undefined, node.bindingKinds ?? ['LITERAL']),
+            },
+          }
+        : {}),
       outputPortKeys: [...node.outputPorts.ports],
       ...(node.outputPorts.dynamicPorts ? { dynamicOutputPortKeysFromRules: true } : {}),
       ...(switchNode ? { switch: switchNode } : {}),

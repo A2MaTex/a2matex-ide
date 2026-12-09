@@ -124,7 +124,8 @@ export function BindingSourceField({
   const fieldTitle = title ?? titleFromName(input.name);
   const kinds = Object.keys(input.bindingKinds) as WorkflowBindingKind[];
   const kind =
-    workflowBindingKind(binding) ?? (input.required ? preferredBindingKind(input) : undefined);
+    workflowBindingKind(binding) ??
+    (!binding && input.required ? preferredBindingKind(input) : undefined);
   const selectedBinding = binding ?? (kind ? defaultBindingFor(input, kind) : undefined);
   const inputClass =
     'h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs outline-none focus:border-primary';
@@ -198,7 +199,7 @@ export function BindingSourceField({
           id={`${id}-kind`}
           aria-label={`${fieldTitle} value source`}
           title="Value source"
-          value={kind ?? ''}
+          value={binding?.kind ?? kind ?? ''}
           onChange={(event) => {
             const next = event.target.value as WorkflowBindingKind;
             if (next === 'WORKFLOW_INPUT') {
@@ -215,6 +216,11 @@ export function BindingSourceField({
           }}
           className="binding-source-select h-6 max-w-[55%] shrink-0 cursor-pointer rounded-md border-0 bg-transparent pr-1 text-right text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
+          {binding && (!kind || !input.bindingKinds[kind]) ? (
+            <option value={binding.kind} disabled>
+              Unavailable source · {kind ? labels[kind] : binding.kind}
+            </option>
+          ) : null}
           {!input.required ? <option value="">{defaultLabel ?? 'Not set'}</option> : null}
           {kinds.map((entry) => (
             <option key={entry} value={entry}>
@@ -297,6 +303,13 @@ export function BindingSourceField({
         </div>
       ) : kind === 'WORKFLOW_INPUT' ? (
         <div className="space-y-1.5">
+          {typeof selectedBinding?.inputName === 'string' &&
+          selectedBinding.inputName &&
+          !workflowInputs.includes(selectedBinding.inputName) ? (
+            <p className="text-[11px] text-destructive">
+              Unavailable workflow input · {selectedBinding.inputName}
+            </p>
+          ) : null}
           {workflowInputs.length === 0 ? (
             <button
               type="button"
@@ -315,6 +328,13 @@ export function BindingSourceField({
               className={inputClass}
             >
               <option value="">Select workflow input…</option>
+              {typeof selectedBinding?.inputName === 'string' &&
+              selectedBinding.inputName &&
+              !workflowInputs.includes(selectedBinding.inputName) ? (
+                <option value={selectedBinding.inputName} disabled>
+                  Unavailable · {selectedBinding.inputName}
+                </option>
+              ) : null}
               {workflowInputs.map((name) => (
                 <option key={name} value={name}>
                   {name}
@@ -335,6 +355,15 @@ export function BindingSourceField({
             className={inputClass}
           >
             <option value="">Select node output…</option>
+            {selectedOutput &&
+            !outputOptions.some(
+              (option) => `${option.nodeId}\u0000${option.field}` === selectedOutput,
+            ) ? (
+              <option value={selectedOutput} disabled>
+                Unavailable · {String(selectedBinding?.nodeId ?? '')} ·{' '}
+                {String(selectedBinding?.field ?? '')}
+              </option>
+            ) : null}
             {outputOptions.map((option) => (
               <option
                 key={`${option.nodeId}:${option.field}`}

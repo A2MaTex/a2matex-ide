@@ -60,6 +60,7 @@ function withDefaults(
 function withBindingDefaults(
   inputs: Readonly<Record<string, BindingInputDefinition>>,
   bindings: Readonly<Record<string, WorkflowBinding>>,
+  preserveReferences = false,
 ) {
   const result: Record<string, WorkflowBinding> = structuredClone(bindings);
   for (const [field, input] of Object.entries(inputs)) {
@@ -70,7 +71,8 @@ function withBindingDefaults(
       (existing?.kind === 'NODE_OUTPUT' && existing.nodeId === '' && existing.field === '') ||
       ((existing?.kind === 'FLOW_VARIABLE' || existing?.kind === 'GLOBAL_VARIABLE') &&
         existing.name === '');
-    if (existing && !(preferred === 'LITERAL' && unresolvedReference)) continue;
+    if (existing && (preserveReferences || !(preferred === 'LITERAL' && unresolvedReference)))
+      continue;
     if (input.required && input.valueSchema?.default !== undefined && input.bindingKinds.LITERAL) {
       result[field] = literalBinding(input.valueSchema.default);
       continue;
@@ -104,7 +106,7 @@ export function createNodeConfigurationDraft(
     config,
     inputSchema: structuredClone(inputSchema),
     bindingInputs,
-    bindings: withBindingDefaults(bindingInputs, bindings),
+    bindings: withBindingDefaults(bindingInputs, bindings, Boolean(definition?.targeting)),
     errorPolicy: node.errorPolicy,
     ...(node.timeoutMs === undefined ? {} : { timeoutMs: node.timeoutMs }),
     ...(node.postDelayMs === undefined ? {} : { postDelayMs: node.postDelayMs }),
@@ -155,6 +157,7 @@ export function selectDraftTargetMode(
   definition: NodeDefinition,
   mode: string,
 ): NodeConfigurationDraft {
+  if (mode === draft.config.targetMode) return draft;
   const targetMode = definition.configSchema?.properties.targetMode;
   const allowed = targetMode?.type === 'string' ? targetMode.enum : undefined;
   const selected = definition.targeting?.modes.find((entry) => entry.mode === mode);
@@ -382,7 +385,11 @@ export function configurationCommitPayload(
           ...(definition.switch ? { rules: structuredClone(draft.config.rules ?? []) } : {}),
         }
       : structuredClone(draft.config),
-    bindings: withBindingDefaults(draft.bindingInputs, draft.bindings),
+    bindings: withBindingDefaults(
+      draft.bindingInputs,
+      draft.bindings,
+      Boolean(definition.targeting),
+    ),
     errorPolicy: draft.errorPolicy,
     ...(draft.timeoutMs === undefined ? {} : { timeoutMs: draft.timeoutMs }),
     ...(draft.postDelayMs ? { postDelayMs: draft.postDelayMs } : {}),

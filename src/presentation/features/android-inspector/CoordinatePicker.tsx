@@ -52,6 +52,20 @@ function elementLabel(node: InspectorNode) {
   return `${shortClassName(node.className)}${name ? ` · “${name}”` : ''}`;
 }
 
+/** A reference is a description, never a preview of the execution value. */
+function referenceLabel(
+  binding: WorkflowBinding | undefined,
+  nodeLabels: Readonly<Record<string, string>> = {},
+) {
+  if (binding?.kind === 'WORKFLOW_INPUT')
+    return `Workflow input · ${binding.inputName || 'Choose an input'}`;
+  if (binding?.kind === 'NODE_OUTPUT')
+    return `Node output · ${nodeLabels[String(binding.nodeId)] || binding.nodeId || 'Choose a node'} · ${binding.field || 'Choose a field'}`;
+  if (binding?.kind === 'FLOW_VARIABLE' || binding?.kind === 'GLOBAL_VARIABLE')
+    return `${binding.kind === 'FLOW_VARIABLE' ? 'Flow' : 'Run-group'} variable · ${binding.name || 'Choose a variable'}`;
+  return null;
+}
+
 /** Markers (and a swipe line) for the slot values, positioned in screen fractions. */
 function SlotMarkers({
   spec,
@@ -686,12 +700,14 @@ export function CoordinateTargetCard({
   spec,
   bindings,
   bindingInputs,
+  nodeLabels,
   onApply,
 }: {
   nodeLabel: string;
   spec: CoordinateTargetSpec;
   bindings: Record<string, WorkflowBinding>;
   bindingInputs: Record<string, BindingInputDefinition>;
+  nodeLabels?: Readonly<Record<string, string>>;
   onApply(values: SlotValues): void;
 }) {
   const [open, setOpen] = useState(false);
@@ -702,6 +718,20 @@ export function CoordinateTargetCard({
     [bindings, spec.slots],
   ) as SlotValues;
   const anySet = spec.slots.some((slot) => values[slot.key]);
+  const hasReferences = spec.slots.some(
+    (slot) => referenceLabel(bindings[slot.xField]) || referenceLabel(bindings[slot.yField]),
+  );
+  const fieldLabel = (field: string) =>
+    referenceLabel(bindings[field], nodeLabels) ??
+    (bindings[field]?.kind === 'LITERAL' ? String(bindings[field].value ?? 'Not set') : 'Not set');
+  const summary = spec.slots
+    .map((slot) => {
+      const prefix = spec.slots.length > 1 ? `${slot.label} ` : '';
+      return values[slot.key]
+        ? prefix + formatSlotValue(values[slot.key], spec.unit)
+        : `${prefix}X: ${fieldLabel(slot.xField)}; Y: ${fieldLabel(slot.yField)}`;
+    })
+    .join(' → ');
 
   return (
     <div className="flex items-center gap-3 rounded-lg border border-dashed border-border bg-secondary/40 p-2.5">
@@ -723,22 +753,20 @@ export function CoordinateTargetCard({
       )}
       <div className="min-w-0 flex-1 text-xs">
         <div className="flex items-center gap-1 font-medium">
-          {anySet ? 'Picked on device' : 'Pick on device'}
+          {hasReferences
+            ? 'Coordinates from bindings'
+            : anySet
+              ? 'Picked on device'
+              : 'Pick on device'}
           <InfoTooltip label="Coordinate picker">
             Capture a device screen, select each point, then apply it to the draft. Percent
             coordinates adapt to each device’s screen; pixel coordinates use its resolution.
+            Applying replaces the complete point pairs with fixed coordinates. Cancel keeps existing
+            bindings.
           </InfoTooltip>
         </div>
         <div className="truncate text-[11px] text-muted-foreground">
-          {anySet
-            ? spec.slots
-                .map(
-                  (slot) =>
-                    (spec.slots.length > 1 ? `${slot.label} ` : '') +
-                    formatSlotValue(values[slot.key], spec.unit),
-                )
-                .join(' → ')
-            : 'No points selected'}
+          {hasReferences || anySet ? summary : 'No points selected'}
         </div>
       </div>
       <Button
@@ -787,14 +815,7 @@ export function SelectorTargetCard({
   const [open, setOpen] = useState(false);
   const current = readSelectorValue(spec, bindings);
   const binding = bindings[spec.field];
-  const reference =
-    binding?.kind === 'WORKFLOW_INPUT'
-      ? `Workflow input · ${binding.inputName || 'Choose an input'}`
-      : binding?.kind === 'NODE_OUTPUT'
-        ? `Node output · ${binding.nodeId || 'Choose a node'} · ${binding.field || 'Choose a field'}`
-        : binding?.kind === 'FLOW_VARIABLE' || binding?.kind === 'GLOBAL_VARIABLE'
-          ? `${binding.kind === 'FLOW_VARIABLE' ? 'Flow' : 'Run-group'} variable · ${binding.name || 'Choose a variable'}`
-          : null;
+  const reference = referenceLabel(binding);
   return (
     <div className="flex items-center gap-3 rounded-lg border border-dashed border-border bg-secondary/40 p-2.5">
       <span className="grid size-9 shrink-0 place-items-center rounded-md bg-card text-[var(--g-blue,#1a73e8)]">

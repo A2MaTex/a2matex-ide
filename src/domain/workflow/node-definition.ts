@@ -109,6 +109,7 @@ export interface NodeDefinition {
   outputSchema?: ObjectValueSchema;
   configSchema?: ObjectValueSchema;
   targeting?: {
+    bindingKinds?: BindingInputDefinition['bindingKinds'];
     modes: Array<{ mode: string; bindingSchema: ObjectValueSchema }>;
   };
   outputPortKeys?: string[];
@@ -175,14 +176,15 @@ export function bindingInputsFor(
   if (!definition.targeting) return { ...definition.bindingInputs };
   const schema = inputSchemaFor(definition, config);
   if (!schema) return {};
+  const bindingKinds = definition.targeting.bindingKinds ?? { LITERAL: { fields: ['value'] } };
   return Object.fromEntries(
     Object.entries(schema.properties).map(([name, valueSchema]) => [
       name,
       {
         name,
         required: schema.required.includes(name),
-        valueSchema,
-        bindingKinds: { LITERAL: { fields: ['value'] } },
+        valueSchema: structuredClone(valueSchema),
+        bindingKinds: structuredClone(bindingKinds),
       } satisfies BindingInputDefinition,
     ]),
   );

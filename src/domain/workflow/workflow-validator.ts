@@ -208,7 +208,7 @@ function validateEdge(
   return issues;
 }
 
-function validateBindingReferences(
+export function validateBindingReferences(
   workflow: WorkflowDocument,
   node: WorkflowNode,
   definition: NodeDefinition,

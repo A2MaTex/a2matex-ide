@@ -38,7 +38,7 @@ try {
   }
   const { session } = await manager.acquireReadySession();
   const client = new RuntimeHttpClient(session);
-  const expectedVersion = process.env.A2MATEX_RUNTIME_VERSION ?? '0.3.0';
+  const expectedVersion = process.env.A2MATEX_RUNTIME_VERSION ?? '0.4.0';
   assert.equal(status.runtimeVersion, expectedVersion);
   const input = {
     editorGraph: {
@@ -129,8 +129,47 @@ try {
     source: 'LITERAL',
     value: 0,
   });
+  const targeting = JSON.parse(
+    readFileSync(path.join(studioRoot, 'tests/fixtures/dynamic-targeting-workflow.json'), 'utf8'),
+  );
+  const dynamic = await client.compile({
+    editorGraph: targeting.editorGraph,
+    inputSchema: targeting.inputSchema,
+  });
+  assert.equal(dynamic.validation.status, 'VALID');
+  assert.equal(dynamic.runtimeIr.minimumRuntimeVersion, '0.4.0');
+  const tap = dynamic.runtimeIr.nodes.find((node) => node.id === 'target');
+  assert.deepEqual(tap.inputs.x, {
+    source: 'NODE_OUTPUT',
+    nodeId: 'producer',
+    field: 'durationMs',
+  });
+  assert.deepEqual(tap.inputs.y, { source: 'WORKFLOW_INPUT', inputName: 'tapY' });
+  const literalGraph = structuredClone(targeting.editorGraph);
+  literalGraph.nodes.find((node) => node.id === 'target').bindings = {
+    x: { kind: 'LITERAL', value: 200 },
+    y: { kind: 'LITERAL', value: 450 },
+  };
+  const literalTarget = await client.compile({
+    editorGraph: literalGraph,
+    inputSchema: targeting.inputSchema,
+  });
+  assert.equal(literalTarget.validation.status, 'VALID');
+  assert.equal(literalTarget.runtimeIr.minimumRuntimeVersion, '0.1.0');
+  const invalidSchema = structuredClone(targeting.inputSchema);
+  invalidSchema.properties.tapY.type = 'number';
+  const incompatibleTarget = await client.compile({
+    editorGraph: targeting.editorGraph,
+    inputSchema: invalidSchema,
+  });
+  assert.equal(incompatibleTarget.validation.status, 'INVALID');
+  assert.ok(
+    incompatibleTarget.validation.errors.some(
+      (issue) => issue.code === 'NODE_VALUE_BINDING_INVALID',
+    ),
+  );
   process.stdout.write(
-    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}; post-delay and typed query compilation, omitted/default wait and explicit zero passed.\n`,
+    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}; post-delay and typed query/dynamic targeting compilation, literal version floor and invalid-source rejection passed.\n`,
   );
 } finally {
   try {
