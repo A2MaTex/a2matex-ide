@@ -1,5 +1,5 @@
 import type { WorkflowBinding } from '@domain/project/project';
-import { fieldValueIsValid } from '@domain/schema/object-value-schema';
+import { fieldValueError, fieldValueIsValid } from '@domain/schema/object-value-schema';
 import type { BindingInputDefinition, WorkflowBindingKind } from '@domain/workflow/node-definition';
 import type { JsonValue } from '@shared/types/json-value';
 
@@ -49,35 +49,35 @@ export function validateWorkflowBinding(
   binding: WorkflowBinding | undefined,
   input: BindingInputDefinition,
 ): string[] {
-  if (!binding) return input.required ? [`${input.name} is required`] : [];
+  if (!binding) return input.required ? ['Enter a value or choose a value source.'] : [];
   const kind = workflowBindingKind(binding);
   if (!kind || !input.bindingKinds[kind]) {
-    return [`${input.name} uses an unsupported binding source`];
+    return ['Choose a supported value source.'];
   }
   if (kind === 'LITERAL' && !Object.hasOwn(binding, 'value')) {
-    return [`${input.name} is required`];
+    return ['Enter a value or choose a value source.'];
   }
 
   const contract = input.bindingKinds[kind]!;
   const expected = new Set(['kind', ...contract.fields]);
   if (Object.keys(binding).some((field) => !expected.has(field))) {
-    return [`${input.name} contains fields from another binding source`];
+    return ['Choose the value source again to reset its settings.'];
   }
   if (contract.fields.some((field) => !Object.hasOwn(binding, field))) {
-    return [`${input.name} is missing fields required by ${kind}`];
+    return ['Complete the settings for the selected value source.'];
   }
 
   if (kind === 'LITERAL') {
     const value = binding.value;
     if (input.valueSchema && !fieldValueIsValid(input.valueSchema, value)) {
-      return [`${input.name} has an invalid literal value`];
+      return [fieldValueError(input.valueSchema)];
     }
     if (contract.literalTypes && !contract.literalTypes.includes(scalarType(value)!)) {
-      return [`${input.name} has an unsupported literal type`];
+      return ['Choose a value type supported by this field.'];
     }
   } else if (kind === 'WORKFLOW_INPUT') {
     if (typeof binding.inputName !== 'string' || binding.inputName.length === 0) {
-      return [`${input.name} must select a workflow input`];
+      return ['Select a workflow input.'];
     }
   } else if (kind === 'NODE_OUTPUT') {
     if (
@@ -86,10 +86,12 @@ export function validateWorkflowBinding(
       typeof binding.field !== 'string' ||
       binding.field.length === 0
     ) {
-      return [`${input.name} must select a producer node and output field`];
+      return ['Select a node and output.'];
     }
   } else if (typeof binding.name !== 'string' || !variableNamePattern.test(binding.name)) {
-    return [`${input.name} variable name is invalid`];
+    return [
+      'Enter a variable name starting with a letter or underscore, using only letters, numbers and underscores (up to 100 characters).',
+    ];
   }
   return [];
 }

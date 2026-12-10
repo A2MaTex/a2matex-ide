@@ -8,6 +8,10 @@ import { WorkflowCommandError } from '@domain/workflow/workflow-command.error';
 import { canonicalNodeMessages, nodeMessagesSchema } from '@domain/workflow/node-messages';
 import type { WorkflowCommand } from '@domain/workflow/workflow-command.types';
 import { validateObjectValue } from '@domain/schema/object-value-schema';
+import {
+  FIND_ELEMENT_TYPE,
+  validateFindConfiguration,
+} from '@domain/android-inspector/find-element-config';
 import { defaultNodeValuesFor, findNodeDefinition } from '@domain/workflow/node-catalog';
 import {
   bindingInputsFor,
@@ -254,9 +258,15 @@ export function applyWorkflowCommand(
           )
         : false;
       if (
-        hasUnknownConfig ||
-        (definition.configSchema &&
-          validateObjectValue(definition.configSchema, configForValidation).length > 0)
+        definition.type === FIND_ELEMENT_TYPE
+          ? validateFindConfiguration(
+              command.payload.config,
+              command.payload.bindings,
+              definition.findElement,
+            ).length > 0
+          : hasUnknownConfig ||
+            (definition.configSchema &&
+              validateObjectValue(definition.configSchema, configForValidation).length > 0)
       ) {
         throw new WorkflowCommandError(
           'INVALID_NODE_CONFIGURATION',

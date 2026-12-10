@@ -101,7 +101,7 @@
             "mode": "SELECTOR_ID",
             "bindingSchema": {
               "type": "object",
-              "properties": {"selector_id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.]*:id/[A-Za-z_][A-Za-z0-9_.$]*$"}},
+              "properties": {"selector_id": {"type": "string", "minLength": 1}},
               "required": ["selector_id"],
               "additionalProperties": false
             }
@@ -161,7 +161,7 @@
             "bindingSchema": {
               "type": "object",
               "properties": {
-                "selector_id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.]*:id/[A-Za-z_][A-Za-z0-9_.$]*$"},
+                "selector_id": {"type": "string", "minLength": 1},
                 "durationMs": {"type": "integer", "minimum": 1}
               },
               "required": ["selector_id", "durationMs"],
@@ -352,7 +352,7 @@
       "configSchema": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "inputSchema": {
         "type": "object",
-        "properties": {"selector_id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.]*:id/[A-Za-z_][A-Za-z0-9_.$]*$"}},
+        "properties": {"selector_id": {"type": "string", "minLength": 1}},
         "required": ["selector_id"],
         "additionalProperties": false
       },

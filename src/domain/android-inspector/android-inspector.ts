@@ -32,6 +32,43 @@ export interface InspectorNode {
   enabled: boolean;
 }
 
+export const SELECTOR_HIERARCHY_MAX_BYTES = 1024 * 1024;
+export const SELECTOR_MAX_COORDINATE = 100_000;
+export const SELECTOR_BOOLEAN_ATTRIBUTES = [
+  'enabled',
+  'clickable',
+  'longClickable',
+  'checkable',
+  'checked',
+  'selected',
+  'scrollable',
+] as const;
+
+/** Complete XML preorder; node zero is a synthetic root, with exclusive subtree ends. */
+export interface SelectorHierarchyNode {
+  nodeId: string;
+  parent: number;
+  subtreeEnd: number;
+  bounds?: InspectorBounds;
+  visible: boolean;
+  resourceId: string;
+  text: string;
+  contentDescription: string;
+  className?: string;
+  packageName?: string;
+  enabled?: boolean;
+  clickable?: boolean;
+  longClickable?: boolean;
+  checkable?: boolean;
+  checked?: boolean;
+  selected?: boolean;
+  scrollable?: boolean;
+}
+
+export interface SelectorHierarchy {
+  nodes: SelectorHierarchyNode[];
+}
+
 export interface InspectorSnapshot {
   snapshotId: string;
   deviceId: string;
@@ -48,5 +85,6 @@ export interface InspectorSnapshot {
     rotation?: number;
   };
   nodes: InspectorNode[];
+  selectorHierarchy?: SelectorHierarchy;
   warnings: string[];
 }

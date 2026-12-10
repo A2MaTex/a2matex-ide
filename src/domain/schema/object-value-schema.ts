@@ -147,6 +147,7 @@ export function fieldValueIsValid(schema: FieldValueSchema, value: unknown): boo
     case 'string':
       return (
         typeof value === 'string' &&
+        !/[\uD800-\uDFFF]/u.test(value) &&
         (schema.minLength === undefined || value.length >= schema.minLength) &&
         (schema.maxLength === undefined || value.length <= schema.maxLength) &&
         (!schema.enum || schema.enum.includes(value)) &&
@@ -171,6 +172,23 @@ export function fieldValueIsValid(schema: FieldValueSchema, value: unknown): boo
   }
 }
 
+/** User-facing guidance for a field that has already failed validation. */
+export function fieldValueError(schema: FieldValueSchema): string {
+  if (schema.type === 'integer' || schema.type === 'number') {
+    const type = schema.type === 'integer' ? 'a whole number' : 'a number';
+    if (schema.minimum !== undefined && schema.maximum !== undefined)
+      return `Enter ${type} from ${schema.minimum} to ${schema.maximum}.`;
+    if (schema.minimum !== undefined) return `Enter ${type} of ${schema.minimum} or more.`;
+    if (schema.maximum !== undefined) return `Enter ${type} no greater than ${schema.maximum}.`;
+    return `Enter ${type}.`;
+  }
+  if (schema.type === 'boolean') return 'Choose true or false.';
+  if (schema.enum) return 'Choose an option from the list.';
+  if (schema.minLength === 1 && schema.maxLength === undefined && !schema.pattern)
+    return 'Enter nonempty, valid text.';
+  return 'Enter valid text that meets this field’s requirements.';
+}
+
 export function validateObjectValue(
   schema: ObjectValueSchema,
   value: Readonly<Record<string, unknown>>,
@@ -178,15 +196,15 @@ export function validateObjectValue(
   const issues: ObjectValueIssue[] = [];
   for (const field of schema.required) {
     if (!Object.hasOwn(value, field)) {
-      issues.push({ field, code: 'required', message: `${field} is required` });
+      issues.push({ field, code: 'required', message: 'Enter a value.' });
     }
   }
   for (const [field, fieldValue] of Object.entries(value)) {
     const property = schema.properties[field];
     if (!property) {
-      issues.push({ field, code: 'unknown', message: `${field} is not supported` });
+      issues.push({ field, code: 'unknown', message: 'Remove this unsupported setting.' });
     } else if (!fieldValueIsValid(property, fieldValue)) {
-      issues.push({ field, code: 'invalid', message: `${field} has an invalid value` });
+      issues.push({ field, code: 'invalid', message: fieldValueError(property) });
     }
   }
   return issues;

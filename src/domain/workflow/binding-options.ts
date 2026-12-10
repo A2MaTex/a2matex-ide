@@ -1,4 +1,6 @@
-import type { WorkflowDocument } from '@domain/project/project';
+import type { WorkflowBinding, WorkflowDocument } from '@domain/project/project';
+import type { JsonValue } from '@shared/types/json-value';
+import { workflowInputIsCompatible } from '@domain/workflow/workflow-inputs';
 import type { BindingInputDefinition, NodeDefinition } from '@domain/workflow/node-definition';
 import type { FieldValueSchema } from '@domain/schema/object-value-schema';
 
@@ -80,6 +82,32 @@ export function nodeOutputOptions(
         : [];
     });
   });
+}
+
+export function bindingReferenceIssues(
+  input: BindingInputDefinition,
+  binding: WorkflowBinding | undefined,
+  workflow: WorkflowDocument,
+  consumerId: string,
+  catalog: readonly NodeDefinition[],
+  inputSchema: JsonValue,
+): string[] {
+  if (
+    binding?.kind === 'WORKFLOW_INPUT' &&
+    typeof binding.inputName === 'string' &&
+    !workflowInputIsCompatible(inputSchema, input, binding.inputName)
+  )
+    return ['Select a workflow input with a compatible type.'];
+  if (
+    binding?.kind === 'NODE_OUTPUT' &&
+    typeof binding.nodeId === 'string' &&
+    typeof binding.field === 'string' &&
+    !nodeOutputOptions(workflow, consumerId, input, catalog).some(
+      (option) => option.nodeId === binding.nodeId && option.field === binding.field,
+    )
+  )
+    return ['Select an available output from an earlier node.'];
+  return [];
 }
 
 export function variableSuggestions(

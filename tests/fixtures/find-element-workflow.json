@@ -1,0 +1,656 @@
+{
+  "description": "Simple Find Element, then bind its integer x/y outputs to Tap and Long Press. Use either action on a stable screen.",
+  "catalog": [
+    {
+      "type": "flow.start",
+      "name": "Start",
+      "description": "Start workflow execution.",
+      "category": "FLOW",
+      "runtimeHandler": "flow.start",
+      "minimumRuntimeVersion": "0.1.0",
+      "defaultTimeoutMs": 1000,
+      "configSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputPorts": {
+        "ports": [
+          "success"
+        ]
+      },
+      "editorHints": {},
+      "capabilities": []
+    },
+    {
+      "type": "flow.end",
+      "name": "End",
+      "description": "End workflow execution successfully.",
+      "category": "FLOW",
+      "runtimeHandler": "flow.end",
+      "minimumRuntimeVersion": "0.1.0",
+      "defaultTimeoutMs": 1000,
+      "configSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputPorts": {
+        "ports": []
+      },
+      "editorHints": {},
+      "capabilities": []
+    },
+    {
+      "type": "android.tap",
+      "name": "Tap",
+      "description": "Tap a selected target on the Android device.",
+      "category": "ANDROID",
+      "runtimeHandler": "android.tap",
+      "minimumRuntimeVersion": "0.1.0",
+      "defaultTimeoutMs": 30000,
+      "configSchema": {
+        "type": "object",
+        "properties": {
+          "targetMode": {
+            "type": "string",
+            "enum": [
+              "ABSOLUTE_PIXELS",
+              "SCREEN_PERCENT",
+              "SELECTOR_ID"
+            ]
+          }
+        },
+        "required": [
+          "targetMode"
+        ],
+        "additionalProperties": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputPorts": {
+        "ports": [
+          "success",
+          "error"
+        ]
+      },
+      "editorHints": {
+        "bindingKinds": [
+          "LITERAL",
+          "WORKFLOW_INPUT",
+          "NODE_OUTPUT",
+          "FLOW_VARIABLE",
+          "GLOBAL_VARIABLE"
+        ],
+        "targeting": {
+          "modes": [
+            {
+              "mode": "ABSOLUTE_PIXELS",
+              "bindingSchema": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "y": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "mode": "SCREEN_PERCENT",
+              "bindingSchema": {
+                "type": "object",
+                "properties": {
+                  "xPercent": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "yPercent": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "xPercent",
+                  "yPercent"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "mode": "SELECTOR_ID",
+              "bindingSchema": {
+                "type": "object",
+                "properties": {
+                  "selector_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "selector_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "capabilities": [
+        "android.device.control"
+      ]
+    },
+    {
+      "type": "android.long_press",
+      "name": "Long Press",
+      "description": "Press and hold a point on the selected Android device.",
+      "category": "ANDROID",
+      "runtimeHandler": "android.long_press",
+      "minimumRuntimeVersion": "0.1.0",
+      "defaultTimeoutMs": 30000,
+      "configSchema": {
+        "type": "object",
+        "properties": {
+          "targetMode": {
+            "type": "string",
+            "enum": [
+              "ABSOLUTE_PIXELS",
+              "SCREEN_PERCENT",
+              "SELECTOR_ID"
+            ]
+          }
+        },
+        "required": [
+          "targetMode"
+        ],
+        "additionalProperties": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputPorts": {
+        "ports": [
+          "success",
+          "error"
+        ]
+      },
+      "editorHints": {
+        "bindingKinds": [
+          "LITERAL",
+          "WORKFLOW_INPUT",
+          "NODE_OUTPUT",
+          "FLOW_VARIABLE",
+          "GLOBAL_VARIABLE"
+        ],
+        "targeting": {
+          "modes": [
+            {
+              "mode": "ABSOLUTE_PIXELS",
+              "bindingSchema": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "y": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "durationMs"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "mode": "SCREEN_PERCENT",
+              "bindingSchema": {
+                "type": "object",
+                "properties": {
+                  "xPercent": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "yPercent": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "xPercent",
+                  "yPercent",
+                  "durationMs"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "mode": "SELECTOR_ID",
+              "bindingSchema": {
+                "type": "object",
+                "properties": {
+                  "selector_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "selector_id",
+                  "durationMs"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "capabilities": [
+        "android.device.control"
+      ]
+    },
+    {
+      "type": "android.find_element",
+      "name": "Find Element",
+      "description": "Find the first element matching text or content description inside a container, optionally scrolling.",
+      "category": "ANDROID",
+      "runtimeHandler": "android.find_element",
+      "minimumRuntimeVersion": "0.4.0",
+      "defaultTimeoutMs": 330000,
+      "configSchema": {
+        "type": "object",
+        "properties": {
+          "match": {
+            "type": "string",
+            "enum": [
+              "EQ",
+              "CONTAINS"
+            ],
+            "default": "CONTAINS"
+          },
+          "search": {
+            "type": "object",
+            "properties": {
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "DOWN",
+                  "UP",
+                  "LEFT",
+                  "RIGHT"
+                ],
+                "default": "DOWN"
+              },
+              "maxScrolls": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 5
+              },
+              "searchTimeoutMs": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 30000
+              },
+              "distancePercent": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 100
+              },
+              "durationMs": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60000,
+                "default": 500
+              },
+              "settleMs": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 1000
+              }
+            },
+            "required": [
+              "direction",
+              "maxScrolls",
+              "searchTimeoutMs",
+              "distancePercent",
+              "durationMs",
+              "settleMs"
+            ],
+            "additionalProperties": false,
+            "default": {
+              "direction": "DOWN",
+              "maxScrolls": 5,
+              "searchTimeoutMs": 30000,
+              "distancePercent": 100,
+              "durationMs": 500,
+              "settleMs": 1000
+            }
+          }
+        },
+        "required": [
+          "match",
+          "search"
+        ],
+        "additionalProperties": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "containerResourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "keyword": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "containerResourceId",
+          "keyword"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "left": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "top": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "right": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "bottom": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "text": {
+            "type": "string"
+          },
+          "contentDescription": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "left",
+          "top",
+          "right",
+          "bottom",
+          "text",
+          "contentDescription"
+        ],
+        "additionalProperties": false
+      },
+      "outputPorts": {
+        "ports": [
+          "success",
+          "error"
+        ]
+      },
+      "editorHints": {
+        "bindingKinds": [
+          "LITERAL",
+          "WORKFLOW_INPUT",
+          "NODE_OUTPUT",
+          "FLOW_VARIABLE",
+          "GLOBAL_VARIABLE"
+        ]
+      },
+      "capabilities": [
+        "android.device.control"
+      ]
+    }
+  ],
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "760a0d25-15f9-4238-aed9-7cb55397f451",
+    "nodes": [
+      {
+        "id": "760a0d25-15f9-4238-aed9-7cb55397f451",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
+        "type": "android.find_element",
+        "config": {
+          "match": "CONTAINS",
+          "search": {
+            "direction": "DOWN",
+            "maxScrolls": 5,
+            "searchTimeoutMs": 30000,
+            "distancePercent": 100,
+            "durationMs": 500,
+            "settleMs": 1000
+          }
+        },
+        "bindings": {
+          "containerResourceId": {
+            "kind": "LITERAL",
+            "value": "com.example:id/list"
+          },
+          "keyword": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "wantedTitle"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 240,
+          "y": 0
+        }
+      },
+      {
+        "id": "772628dd-9cb4-4018-93c4-b81a8f9186aa",
+        "type": "android.tap",
+        "config": {
+          "targetMode": "ABSOLUTE_PIXELS"
+        },
+        "bindings": {
+          "x": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
+            "field": "x"
+          },
+          "y": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
+            "field": "y"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 480,
+          "y": 0
+        },
+        "postDelayMs": 500
+      },
+      {
+        "id": "9a4b7a5d-8546-4018-9957-15c696136c6c",
+        "type": "android.long_press",
+        "config": {
+          "targetMode": "ABSOLUTE_PIXELS"
+        },
+        "bindings": {
+          "x": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
+            "field": "x"
+          },
+          "y": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
+            "field": "y"
+          },
+          "durationMs": {
+            "kind": "LITERAL",
+            "value": 1000
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 720,
+          "y": 0
+        }
+      },
+      {
+        "id": "7c06e58f-d34f-4a04-b9ae-22a8cb9c68d1",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 960,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge-1",
+        "sourceNodeId": "760a0d25-15f9-4238-aed9-7cb55397f451",
+        "sourcePort": "success",
+        "targetNodeId": "ecb2830e-27f2-43df-92cc-c24dd04ff676"
+      },
+      {
+        "id": "edge-2",
+        "sourceNodeId": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
+        "sourcePort": "success",
+        "targetNodeId": "772628dd-9cb4-4018-93c4-b81a8f9186aa"
+      },
+      {
+        "id": "edge-3",
+        "sourceNodeId": "772628dd-9cb4-4018-93c4-b81a8f9186aa",
+        "sourcePort": "success",
+        "targetNodeId": "9a4b7a5d-8546-4018-9957-15c696136c6c"
+      },
+      {
+        "id": "edge-4",
+        "sourceNodeId": "9a4b7a5d-8546-4018-9957-15c696136c6c",
+        "sourcePort": "success",
+        "targetNodeId": "7c06e58f-d34f-4a04-b9ae-22a8cb9c68d1"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "wantedTitle": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "wantedTitle"
+    ],
+    "additionalProperties": false
+  },
+  "exampleDeviceInputs": {
+    "wantedTitle": "Coupon A"
+  }
+}

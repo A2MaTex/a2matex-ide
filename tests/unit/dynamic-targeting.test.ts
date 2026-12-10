@@ -1,3 +1,5 @@
+import { validateWorkflowBinding } from '@domain/workflow/workflow-binding';
+import { validateObjectValue } from '@domain/schema/object-value-schema';
 import { describe, expect, it, vi } from 'vitest';
 import fixture from '../fixtures/dynamic-targeting-workflow.json';
 import {
@@ -318,4 +320,92 @@ it('uses actual project history and persistence for targeting bindings and the i
     store.getState().discard();
     vi.useRealTimers();
   }
+});
+
+it('uses readable shared errors without exposing binding keys or changing issue paths', () => {
+  const internalKey = '11cb244-1750-4f09-a26b-379667eb36ad';
+  const input = {
+    ...bindingInputsFor(tap, { targetMode: 'ABSOLUTE_PIXELS' }).x,
+    name: internalKey,
+    bindingKinds: {
+      LITERAL: { fields: ['value'] },
+      WORKFLOW_INPUT: { fields: ['inputName'] },
+      NODE_OUTPUT: { fields: ['nodeId', 'field'] },
+      FLOW_VARIABLE: { fields: ['name'] },
+      GLOBAL_VARIABLE: { fields: ['name'] },
+    },
+  };
+  const cases = [
+    [undefined, 'Enter a value or choose a value source.'],
+    [{ kind: 'WORKFLOW_INPUT', inputName: '' }, 'Select a workflow input.'],
+    [{ kind: 'NODE_OUTPUT', nodeId: '', field: '' }, 'Select a node and output.'],
+    [{ kind: 'LITERAL', value: -1 }, 'Enter a whole number from 0 to 100000.'],
+    [
+      { kind: 'FLOW_VARIABLE', name: 'bad name' },
+      'Enter a variable name starting with a letter or underscore, using only letters, numbers and underscores (up to 100 characters).',
+    ],
+    [
+      { kind: 'GLOBAL_VARIABLE', name: '' },
+      'Enter a variable name starting with a letter or underscore, using only letters, numbers and underscores (up to 100 characters).',
+    ],
+  ] as const;
+  for (const [binding, message] of cases) {
+    const result = validateWorkflowBinding(binding, input);
+    expect(result).toEqual([message]);
+    expect(result.join(' ')).not.toContain(internalKey);
+  }
+  expect(validateWorkflowBinding({ kind: 'LITERAL', value: 0 }, input)).toEqual([]);
+  const errors = validateObjectValue(
+    {
+      type: 'object',
+      properties: { durationMs: { type: 'integer', minimum: 1, maximum: 60000 } },
+      required: ['durationMs'],
+      additionalProperties: false,
+    },
+    { durationMs: 0 },
+  );
+  expect(errors).toEqual([
+    { field: 'durationMs', code: 'invalid', message: 'Enter a whole number from 1 to 60000.' },
+  ]);
+  for (const [schema, value, message] of [
+    [{ type: 'string', minLength: 1 }, '', 'Enter nonempty, valid text.'],
+    [
+      { type: 'string', enum: ['KEYCODE_ENTER', 'KEYCODE_SEARCH'] },
+      'OTHER',
+      'Choose an option from the list.',
+    ],
+    [{ type: 'boolean' }, 'true', 'Choose true or false.'],
+    [
+      { type: 'integer', minimum: 0, maximum: 300000 },
+      300001,
+      'Enter a whole number from 0 to 300000.',
+    ],
+    [{ type: 'number' }, '1', 'Enter a number.'],
+  ] as const) {
+    const errors = validateObjectValue(
+      {
+        type: 'object',
+        properties: { [internalKey]: schema },
+        required: [internalKey],
+        additionalProperties: false,
+      },
+      { [internalKey]: value },
+    );
+    expect(errors).toEqual([{ field: internalKey, code: 'invalid', message }]);
+    expect(errors.map((issue) => issue.message).join(' ')).not.toContain(internalKey);
+  }
+  const draft = createNodeConfigurationDraft(target, 0, tap);
+  draft.retryPolicy = { maxAttempts: 4, delayMs: 60001 };
+  expect(validateNodeConfigurationDraft(draft, tap)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        field: 'maxAttempts',
+        message: 'Enter a whole number of total attempts from 1 to 3.',
+      }),
+      expect.objectContaining({
+        field: 'delayMs',
+        message: 'Enter a whole-number retry delay from 0 to 60000 ms.',
+      }),
+    ]),
+  );
 });

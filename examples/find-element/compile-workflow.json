@@ -1,0 +1,151 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "760a0d25-15f9-4238-aed9-7cb55397f451",
+    "nodes": [
+      {
+        "id": "760a0d25-15f9-4238-aed9-7cb55397f451",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
+        "type": "android.find_element",
+        "config": {
+          "match": "CONTAINS",
+          "search": {
+            "direction": "DOWN",
+            "maxScrolls": 5,
+            "searchTimeoutMs": 30000,
+            "distancePercent": 100,
+            "durationMs": 500,
+            "settleMs": 1000
+          }
+        },
+        "bindings": {
+          "containerResourceId": {
+            "kind": "LITERAL",
+            "value": "com.example:id/list"
+          },
+          "keyword": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "wantedTitle"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 240,
+          "y": 0
+        }
+      },
+      {
+        "id": "772628dd-9cb4-4018-93c4-b81a8f9186aa",
+        "type": "android.tap",
+        "config": {
+          "targetMode": "ABSOLUTE_PIXELS"
+        },
+        "bindings": {
+          "x": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
+            "field": "x"
+          },
+          "y": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
+            "field": "y"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 480,
+          "y": 0
+        },
+        "postDelayMs": 500
+      },
+      {
+        "id": "9a4b7a5d-8546-4018-9957-15c696136c6c",
+        "type": "android.long_press",
+        "config": {
+          "targetMode": "ABSOLUTE_PIXELS"
+        },
+        "bindings": {
+          "x": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
+            "field": "x"
+          },
+          "y": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
+            "field": "y"
+          },
+          "durationMs": {
+            "kind": "LITERAL",
+            "value": 1000
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 720,
+          "y": 0
+        }
+      },
+      {
+        "id": "7c06e58f-d34f-4a04-b9ae-22a8cb9c68d1",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 960,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge-1",
+        "sourceNodeId": "760a0d25-15f9-4238-aed9-7cb55397f451",
+        "sourcePort": "success",
+        "targetNodeId": "ecb2830e-27f2-43df-92cc-c24dd04ff676"
+      },
+      {
+        "id": "edge-2",
+        "sourceNodeId": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
+        "sourcePort": "success",
+        "targetNodeId": "772628dd-9cb4-4018-93c4-b81a8f9186aa"
+      },
+      {
+        "id": "edge-3",
+        "sourceNodeId": "772628dd-9cb4-4018-93c4-b81a8f9186aa",
+        "sourcePort": "success",
+        "targetNodeId": "9a4b7a5d-8546-4018-9957-15c696136c6c"
+      },
+      {
+        "id": "edge-4",
+        "sourceNodeId": "9a4b7a5d-8546-4018-9957-15c696136c6c",
+        "sourcePort": "success",
+        "targetNodeId": "7c06e58f-d34f-4a04-b9ae-22a8cb9c68d1"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "wantedTitle": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "wantedTitle"
+    ],
+    "additionalProperties": false
+  }
+}

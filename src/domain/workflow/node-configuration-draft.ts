@@ -25,6 +25,10 @@ import {
 } from '@domain/workflow/workflow-binding';
 import type { JsonValue } from '@shared/types/json-value';
 import { canonicalNodeMessages, nodeMessagesSchema } from '@domain/workflow/node-messages';
+import {
+  FIND_ELEMENT_TYPE,
+  validateFindConfiguration,
+} from '@domain/android-inspector/find-element-config';
 
 export interface NodeConfigurationDraft {
   nodeId: string;
@@ -106,7 +110,10 @@ export function createNodeConfigurationDraft(
     config,
     inputSchema: structuredClone(inputSchema),
     bindingInputs,
-    bindings: withBindingDefaults(bindingInputs, bindings, Boolean(definition?.targeting)),
+    bindings:
+      definition?.type === FIND_ELEMENT_TYPE
+        ? bindings
+        : withBindingDefaults(bindingInputs, bindings, Boolean(definition?.targeting)),
     errorPolicy: node.errorPolicy,
     ...(node.timeoutMs === undefined ? {} : { timeoutMs: node.timeoutMs }),
     ...(node.postDelayMs === undefined ? {} : { postDelayMs: node.postDelayMs }),
@@ -198,7 +205,9 @@ export function validateNodeConfigurationDraft(
       })),
     );
   }
-  if (definition.configSchema) {
+  if (definition.type === FIND_ELEMENT_TYPE) {
+    issues.push(...validateFindConfiguration(draft.config, draft.bindings, definition.findElement));
+  } else if (definition.configSchema) {
     const supported = new Set(Object.keys(definition.configSchema.properties));
     const config = Object.fromEntries(
       Object.entries(draft.config).filter(([field]) => supported.has(field)),
@@ -215,13 +224,16 @@ export function validateNodeConfigurationDraft(
           field,
           storage: 'config',
           code: 'unknown',
-          message: `${field} is not supported`,
+          message: 'Remove this unsupported setting.',
         });
       }
     }
   }
 
-  const inputs: Record<string, BindingInputDefinition> = { ...draft.bindingInputs };
+  const inputs: Record<string, BindingInputDefinition> =
+    definition.type === FIND_ELEMENT_TYPE
+      ? bindingInputsFor(definition, draft.config)
+      : { ...draft.bindingInputs };
   if (definition.switch) {
     const leftValue = draft.bindings.value?.value;
     const leftType =
@@ -245,17 +257,17 @@ export function validateNodeConfigurationDraft(
         field: 'rules',
         storage: 'config',
         code: 'invalid',
-        message: 'Switch rules are invalid',
+        message: 'Configure valid Switch branches with supported conditions.',
       });
     }
-    for (const rule of rules) {
+    for (const [index, rule] of rules.entries()) {
       const operator = definition.switch.operators.find(({ value }) => value === rule.operator);
       if (!operator) {
         issues.push({
           field: 'rules',
           storage: 'config',
           code: 'invalid',
-          message: `Rule ${rule.id} uses an unsupported operator`,
+          message: `Branch ${index + 1}: choose a supported condition.`,
         });
       } else if (operator.operandCount === 1) {
         inputs[rule.id] = { ...definition.switch.operand, name: rule.id };
@@ -264,7 +276,7 @@ export function validateNodeConfigurationDraft(
           field: rule.id,
           storage: 'binding',
           code: 'invalid',
-          message: `Rule ${rule.id} must not have an operand`,
+          message: `Branch ${index + 1}: this condition does not use a comparison value. Remove its saved value.`,
         });
       }
       if (operator && leftType && !operator.supportedTypes.includes(leftType)) {
@@ -272,7 +284,7 @@ export function validateNodeConfigurationDraft(
           field: 'rules',
           storage: 'config',
           code: 'invalid',
-          message: `Operator ${operator.value} does not support ${leftType} values`,
+          message: `Branch ${index + 1}: choose a condition that supports ${leftType} values.`,
         });
       }
       const operandValue = draft.bindings[rule.id]?.value;
@@ -286,7 +298,7 @@ export function validateNodeConfigurationDraft(
           field: rule.id,
           storage: 'binding',
           code: 'invalid',
-          message: `Rule ${rule.id} operand type must match the Switch value`,
+          message: `Branch ${index + 1}: Compare with must have the same value type as Value to compare.`,
         });
       }
     }
@@ -308,7 +320,7 @@ export function validateNodeConfigurationDraft(
         field,
         storage: 'binding',
         code: 'unknown',
-        message: `${field} is not supported`,
+        message: 'Remove this unsupported setting.',
       });
     }
   }
@@ -334,7 +346,7 @@ export function validateNodeConfigurationDraft(
       field: 'timeoutMs',
       storage: 'execution',
       code: 'invalid',
-      message: 'Timeout must be between 1 and 600000 ms',
+      message: 'Enter a whole-number timeout from 1 to 600000 ms.',
     });
   }
   if (
@@ -347,7 +359,7 @@ export function validateNodeConfigurationDraft(
       field: 'maxAttempts',
       storage: 'execution',
       code: 'invalid',
-      message: 'Retry attempts must be between 1 and 10',
+      message: 'Enter a whole number of total attempts from 1 to 3.',
     });
   }
   if (
@@ -360,7 +372,7 @@ export function validateNodeConfigurationDraft(
       field: 'delayMs',
       storage: 'execution',
       code: 'invalid',
-      message: 'Retry delay must be between 0 and 300000 ms',
+      message: 'Enter a whole-number retry delay from 0 to 60000 ms.',
     });
   }
   return issues;
@@ -379,17 +391,19 @@ export function configurationCommitPayload(
   return {
     nodeId: draft.nodeId,
     baseRevision: draft.baseRevision,
-    config: definition.configSchema
-      ? {
-          ...withDefaults(definition.configSchema, draft.config),
-          ...(definition.switch ? { rules: structuredClone(draft.config.rules ?? []) } : {}),
-        }
-      : structuredClone(draft.config),
-    bindings: withBindingDefaults(
-      draft.bindingInputs,
-      draft.bindings,
-      Boolean(definition.targeting),
-    ),
+    config:
+      definition.type === FIND_ELEMENT_TYPE
+        ? structuredClone(draft.config)
+        : definition.configSchema
+          ? {
+              ...withDefaults(definition.configSchema, draft.config),
+              ...(definition.switch ? { rules: structuredClone(draft.config.rules ?? []) } : {}),
+            }
+          : structuredClone(draft.config),
+    bindings:
+      definition.type === FIND_ELEMENT_TYPE
+        ? structuredClone(draft.bindings)
+        : withBindingDefaults(draft.bindingInputs, draft.bindings, Boolean(definition.targeting)),
     errorPolicy: draft.errorPolicy,
     ...(draft.timeoutMs === undefined ? {} : { timeoutMs: draft.timeoutMs }),
     ...(draft.postDelayMs ? { postDelayMs: draft.postDelayMs } : {}),

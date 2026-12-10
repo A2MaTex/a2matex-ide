@@ -6,6 +6,7 @@ import {
 } from '@domain/workflow/workflow-binding';
 import type { WorkflowBinding } from '@domain/project/project';
 import type { JsonValue } from '@shared/types/json-value';
+import { newFindConfig } from '@domain/android-inspector/find-element-config';
 
 export function findNodeDefinition(
   type: string,
@@ -21,6 +22,7 @@ export function defaultNodeValuesFor(definition: NodeDefinition): {
 } {
   const bindings: Record<string, WorkflowBinding> = {};
   const config: Record<string, JsonValue> = {};
+  if (definition.findElement) return { bindings, config: newFindConfig() };
   for (const [name, property] of Object.entries(definition.properties.properties)) {
     if (property.default === undefined) continue;
     if (property.storage === 'config') config[name] = structuredClone(property.default);

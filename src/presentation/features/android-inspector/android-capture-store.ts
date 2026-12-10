@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import type { AndroidDevice, InspectorSnapshot } from '@domain/android-inspector/android-inspector';
 
 type ListState = 'idle' | 'loading' | 'ready' | 'error';
+let captureRevision = 0;
 
 interface AndroidCaptureState {
   devices: AndroidDevice[];
@@ -51,10 +52,12 @@ export const useAndroidCaptureStore = create<AndroidCaptureState>((set, get) => 
         : usable.length === 1
           ? usable[0].deviceId
           : '';
+      if (deviceId !== current) captureRevision++;
       set({
         devices,
         listState: 'ready',
         deviceId,
+        ...(deviceId !== current ? { capturing: false } : {}),
         snapshot: get().snapshot?.deviceId === deviceId ? get().snapshot : null,
       });
     } catch (reason) {
@@ -68,16 +71,18 @@ export const useAndroidCaptureStore = create<AndroidCaptureState>((set, get) => 
 
   selectDevice(deviceId) {
     if (deviceId === get().deviceId) return;
-    set({ deviceId, snapshot: null, error: null });
+    captureRevision++;
+    set({ deviceId, snapshot: null, capturing: false, error: null });
   },
 
   async capture() {
     const { deviceId } = get();
     if (!window.studioHost || !deviceId) return false;
-    set({ capturing: true, error: null });
+    const revision = ++captureRevision;
+    set({ capturing: true, snapshot: null, error: null });
     try {
       const result = await window.studioHost.androidInspector.capture({ deviceId });
-      if (get().deviceId !== deviceId) return false;
+      if (revision !== captureRevision || get().deviceId !== deviceId) return false;
       if (!result.ok) {
         set({ capturing: false, error: result.error.message });
         return false;
@@ -85,6 +90,7 @@ export const useAndroidCaptureStore = create<AndroidCaptureState>((set, get) => 
       set({ capturing: false, snapshot: result.value });
       return true;
     } catch (reason) {
+      if (revision !== captureRevision || get().deviceId !== deviceId) return false;
       set({
         capturing: false,
         error: reason instanceof Error ? reason.message : 'Unable to capture the device screen.',
@@ -94,7 +100,8 @@ export const useAndroidCaptureStore = create<AndroidCaptureState>((set, get) => 
   },
 
   adoptSnapshot(snapshot) {
-    set({ deviceId: snapshot.deviceId, snapshot, error: null });
+    captureRevision++;
+    set({ deviceId: snapshot.deviceId, snapshot, capturing: false, error: null });
   },
 }));
 
