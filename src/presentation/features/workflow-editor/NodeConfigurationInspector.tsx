@@ -43,8 +43,10 @@ import { switchRules, type NodeDefinition } from '@domain/workflow/node-definiti
 import { defaultBindingFor, preferredBindingKind } from '@domain/workflow/workflow-binding';
 import { addWorkflowInputField, type WorkflowInputField } from '@domain/workflow/workflow-inputs';
 import type { WorkflowCommand } from '@domain/workflow/workflow-commands';
-import type { WorkflowIssue } from '@domain/workflow/workflow-validator';
+import { validateBindingReferences, type WorkflowIssue } from '@domain/workflow/workflow-validator';
 import type { JsonValue } from '@shared/types/json-value';
+import { FIND_ELEMENT_TYPE } from '@domain/android-inspector/find-element-config';
+import { FindElementConfiguration } from './FindElementConfiguration';
 import { nodeMessageBytes } from '@domain/workflow/node-messages';
 import { Button } from '@presentation/components/ui/button';
 import { InfoTooltip } from '@presentation/components/ui/info-tooltip';
@@ -163,6 +165,28 @@ function ConfiguredInspector(props: {
   const draftWorkflowInputSchema = dirty ? pendingWorkflowInputSchema : workflowInputSchema;
   const draftIssues = useMemo(() => {
     const result = validateNodeConfigurationDraft(draft, definition);
+    if (definition.targeting || definition.type === FIND_ELEMENT_TYPE) {
+      const prospectiveNode = { ...node, config: draft.config, bindings: draft.bindings };
+      const prospectiveWorkflow = {
+        ...workflow,
+        nodes: workflow.nodes.map((entry) => (entry.id === node.id ? prospectiveNode : entry)),
+      };
+      for (const issue of validateBindingReferences(
+        prospectiveWorkflow,
+        prospectiveNode,
+        definition,
+        catalog,
+        draftWorkflowInputSchema,
+      )) {
+        const field = issue.propertyPath?.slice('bindings.'.length);
+        if (
+          field &&
+          !result.some((entry) => entry.storage === 'binding' && entry.field === field)
+        ) {
+          result.push({ field, storage: 'binding', code: 'invalid', message: issue.message });
+        }
+      }
+    }
     if (dirty && postDelayEdit?.invalid) {
       result.push({
         field: 'postDelayMs',
@@ -175,7 +199,18 @@ function ConfiguredInspector(props: {
       result.push({ field: 'waitMs', storage: 'binding', code: 'invalid', message: waitError });
     }
     return result;
-  }, [definition, draft, dirty, postDelayEdit, waitEdit, waitError]);
+  }, [
+    definition,
+    draft,
+    dirty,
+    postDelayEdit,
+    waitEdit,
+    waitError,
+    node,
+    workflow,
+    catalog,
+    draftWorkflowInputSchema,
+  ]);
   const postDelayIssue = draftIssues.find(
     (issue) => issue.field === 'postDelayMs' && issue.storage === 'execution',
   );
@@ -303,12 +338,14 @@ function ConfiguredInspector(props: {
       .filter((entry) => entry.storage === storage && entry.field === field)
       .map((entry) => entry.message);
   const nodeCommittedIssues = committedIssues.filter((entry) => entry.nodeId === node.id);
-  const configFields = definition.configSchema
-    ? Object.entries(definition.configSchema.properties).filter(
-        ([name]) => !(definition.switch && name === 'rules'),
-      )
-    : [];
-  const bindingFields = definition.switch ? [] : Object.entries(draft.bindingInputs);
+  const findNode = definition.type === FIND_ELEMENT_TYPE;
+  const configFields =
+    !findNode && definition.configSchema
+      ? Object.entries(definition.configSchema.properties).filter(
+          ([name]) => !(definition.switch && name === 'rules'),
+        )
+      : [];
+  const bindingFields = definition.switch || findNode ? [] : Object.entries(draft.bindingInputs);
   const switchValueInput = definition.switch ? draft.bindingInputs.value : undefined;
   const connectedTargetFor = (port: string) => {
     const edge = workflow.edges.find(
@@ -320,6 +357,14 @@ function ConfiguredInspector(props: {
     const targetDefinition = catalog.find((candidate) => candidate.type === target.type);
     return target.editor.name?.trim() || targetDefinition?.displayName || target.type;
   };
+  const nodeLabels = Object.fromEntries(
+    workflow.nodes.map((entry) => [
+      entry.id,
+      entry.editor.name?.trim() ||
+        catalog.find((candidate) => candidate.type === entry.type)?.displayName ||
+        entry.id,
+    ]),
+  );
   const coordinateSpec = coordinateTargetSpec(draft.config.targetMode, draft.bindingInputs);
   const selectorSpec = selectorTargetSpec(
     draft.config.targetMode,
@@ -434,6 +479,22 @@ function ConfiguredInspector(props: {
             </div>
           ) : null}
 
+          {findNode && (
+            <FindElementConfiguration
+              draft={draft}
+              definition={definition}
+              workflow={workflow}
+              catalog={catalog}
+              inputSchema={draftWorkflowInputSchema}
+              revision={revision}
+              disabled={stale}
+              issues={draftIssues}
+              onChange={(next, schema) => {
+                setPendingWorkflowInputSchema(schema);
+                update(next);
+              }}
+            />
+          )}
           {definition.configSchema && configFields.length > 0 ? (
             <InspectorSection
               icon={SlidersHorizontal}
@@ -454,11 +515,13 @@ function ConfiguredInspector(props: {
                   schema={schema}
                   value={draft.config[name]}
                   errors={schemaIssues('config', name)}
-                  onChange={(value) =>
-                    name === 'targetMode' && typeof value === 'string' && definition.targeting
-                      ? update(selectDraftTargetMode(draft, definition, value))
-                      : update(setDraftConfigValue(draft, name, value))
-                  }
+                  onChange={(value) => {
+                    const next =
+                      name === 'targetMode' && typeof value === 'string' && definition.targeting
+                        ? selectDraftTargetMode(draft, definition, value)
+                        : setDraftConfigValue(draft, name, value);
+                    if (next !== draft) update(next);
+                  }}
                 />
               ))}
             </InspectorSection>
@@ -498,6 +561,7 @@ function ConfiguredInspector(props: {
                 <CoordinateTargetCard
                   nodeLabel={node.editor.name?.trim() || definition.displayName}
                   spec={coordinateSpec}
+                  nodeLabels={nodeLabels}
                   bindings={draft.bindings}
                   bindingInputs={draft.bindingInputs}
                   onApply={(values) => {
@@ -553,7 +617,7 @@ function ConfiguredInspector(props: {
                     title={queryNode && fieldName === 'selector_id' ? 'Resource ID' : undefined}
                     description={
                       queryNode && fieldName === 'selector_id'
-                        ? 'Enter a full resource ID such as com.example:id/submit, pick it from a device, or choose another value source.'
+                        ? 'Pick a resource ID from the device or enter it exactly, such as homeLazyColumn or com.example:id/submit. You can also choose another value source.'
                         : undefined
                     }
                     {...(node.type === 'android.check_element' && fieldName === 'waitMs'
@@ -561,7 +625,7 @@ function ConfiguredInspector(props: {
                           title: 'Wait up to (ms)',
                           description:
                             '0 checks once. Positive waits check immediately, then pause two seconds after each completed absent capture. Capture time counts; very short waits may time out before a check completes. The advanced node timeout can end the search earlier. Pause applies at node boundaries; Cancel interrupts checking.',
-                          defaultLabel: 'Default (0 ms — check once)',
+                          showDefaultLiteral: true,
                           literalPlaceholder: '0 — check once',
                           numericEdit: {
                             text:
@@ -569,7 +633,9 @@ function ConfiguredInspector(props: {
                                 ? waitEdit.text
                                 : draft.bindings.waitMs?.kind === 'LITERAL'
                                   ? String(draft.bindings.waitMs.value ?? '')
-                                  : '',
+                                  : draft.bindings.waitMs === undefined
+                                    ? String(waitSchema?.default ?? 0)
+                                    : '',
                             onChange: (text: string) => {
                               const number = Number(text);
                               const invalid =

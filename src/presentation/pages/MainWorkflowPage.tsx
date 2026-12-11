@@ -21,7 +21,9 @@ import {
   Undo2,
   X,
   SlidersHorizontal,
+  ScanSearch,
 } from 'lucide-react';
+import * as Dialog from '@radix-ui/react-dialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -39,6 +41,7 @@ import { toast } from '@presentation/components/ui/toast-store';
 import { useProjectCloseGuard } from '@presentation/features/project-session/use-project-close-guard';
 import { TestRunDialog } from '@presentation/features/test-run/TestRunDialog';
 import { WorkflowInputsDialog } from '@presentation/features/workflow-inputs/WorkflowInputsDialog';
+import { AndroidInspectorPanel } from '@presentation/features/android-inspector/AndroidInspectorPanel';
 import { workflowInputFieldsFromSchema } from '@domain/workflow/workflow-inputs';
 import { useTestRunExecution } from '@presentation/features/test-run/useTestRunExecution';
 import {
@@ -158,6 +161,7 @@ export function MainWorkflowPage() {
   const [runtimeOperationError, setRuntimeOperationError] = useState<string | null>(null);
   const [testRunDialogOpen, setTestRunDialogOpen] = useState(false);
   const [inputsDialogOpen, setInputsDialogOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const updateWorkflowInputs = useProjectStore((state) => state.updateWorkflowInputs);
   const [activeWorkflowPath, setActiveWorkflowPath] = useState<string | null>(null);
   const [openWorkflowPaths, setOpenWorkflowPaths] = useState<string[]>([]);
@@ -512,6 +516,7 @@ export function MainWorkflowPage() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (inspectorOpen) return;
       const modifier = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       if (modifier && key === 's') {
@@ -574,6 +579,7 @@ export function MainWorkflowPage() {
     redo,
     saveLocalWithToast,
     helpTarget,
+    inspectorOpen,
     localSaveStatus,
     nodeDetailNodeId,
     selectEdge,
@@ -1156,6 +1162,16 @@ export function MainWorkflowPage() {
                   </button>
                   <button
                     type="button"
+                    title="Android Inspector"
+                    aria-label="Open Android Inspector"
+                    aria-pressed={inspectorOpen}
+                    onClick={() => setInspectorOpen(true)}
+                    className="grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground aria-pressed:text-primary"
+                  >
+                    <ScanSearch className="size-4.5" />
+                  </button>
+                  <button
+                    type="button"
                     title={
                       sidebarCollapsed
                         ? 'Show explorer and node palette'
@@ -1366,6 +1382,25 @@ export function MainWorkflowPage() {
         onSave={(inputSchema, renames) => void updateWorkflowInputs(inputSchema, renames)}
         open={inputsDialogOpen}
       />
+      {inspectorOpen && (
+        <Dialog.Root open onOpenChange={setInspectorOpen}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+            <Dialog.Content className="fixed right-4 top-4 bottom-4 z-50 w-[min(94vw,440px)] overflow-hidden rounded-xl border border-border bg-panel shadow-xl">
+              <Dialog.Title className="sr-only">Android Inspector</Dialog.Title>
+              <Dialog.Description className="sr-only">
+                Inspect a captured Android screen or build a list selector without executing a
+                workflow.
+              </Dialog.Description>
+              <AndroidInspectorPanel
+                collapsed={false}
+                onCollapse={() => setInspectorOpen(false)}
+                onExpand={() => {}}
+              />
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
       <TestRunDialog
         key={session.snapshot.localId}
         busy={testRun.busy}

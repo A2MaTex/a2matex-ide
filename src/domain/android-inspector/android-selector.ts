@@ -31,7 +31,8 @@ export function isAndroidSelectorV1(value: unknown): value is AndroidSelectorV1 
     value.schemaVersion === 1 &&
     value.strategy === 'resourceId' &&
     typeof value.value === 'string' &&
-    value.value.trim().length > 0 &&
+    value.value.length > 0 &&
+    !/[\uD800-\uDFFF]/u.test(value.value) &&
     (value.packageName === undefined ||
       (typeof value.packageName === 'string' && value.packageName.trim().length > 0))
   );
@@ -41,7 +42,7 @@ export function createAndroidSelectorV1(
   node: Pick<InspectorNode, 'packageName' | 'resourceId'>,
 ): AndroidSelectorV1 | null {
   const value = node.resourceId;
-  if (!value?.trim()) return null;
+  if (!value?.length || /[\uD800-\uDFFF]/u.test(value)) return null;
   const packageName = node.packageName;
   return {
     schemaVersion: 1,

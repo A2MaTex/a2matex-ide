@@ -40,6 +40,7 @@ import {
   snapshotImageUrl,
   useAndroidCaptureStore,
 } from '@presentation/features/android-inspector/android-capture-store';
+import { selectorHierarchyClips } from '@domain/android-inspector/find-element-matcher';
 import { ElementInspector } from '@presentation/features/android-inspector/ElementInspector';
 import { shortClassName } from '@presentation/features/android-inspector/inspector-format';
 
@@ -50,6 +51,20 @@ const SLOT_COLORS = ['var(--g-blue, #1a73e8)', 'var(--g-red, #d93025)', 'var(--g
 function elementLabel(node: InspectorNode) {
   const name = node.text || node.contentDescription || node.resourceId?.split('/').at(-1);
   return `${shortClassName(node.className)}${name ? ` · “${name}”` : ''}`;
+}
+
+/** A reference is a description, never a preview of the execution value. */
+function referenceLabel(
+  binding: WorkflowBinding | undefined,
+  nodeLabels: Readonly<Record<string, string>> = {},
+) {
+  if (binding?.kind === 'WORKFLOW_INPUT')
+    return `Workflow input · ${binding.inputName || 'Choose an input'}`;
+  if (binding?.kind === 'NODE_OUTPUT')
+    return `Node output · ${nodeLabels[String(binding.nodeId)] || binding.nodeId || 'Choose a node'} · ${binding.field || 'Choose a field'}`;
+  if (binding?.kind === 'FLOW_VARIABLE' || binding?.kind === 'GLOBAL_VARIABLE')
+    return `${binding.kind === 'FLOW_VARIABLE' ? 'Flow' : 'Run-group'} variable · ${binding.name || 'Choose a variable'}`;
+  return null;
 }
 
 /** Markers (and a swipe line) for the slot values, positioned in screen fractions. */
@@ -139,6 +154,8 @@ function PickerViewport({
   snap,
   elementMode = false,
   chosen = null,
+  containerPoint = null,
+  containerMode = false,
   onPick,
 }: {
   snapshot: InspectorSnapshot;
@@ -150,6 +167,8 @@ function PickerViewport({
   /** Selector mode: pick whole elements, no coordinates. */
   elementMode?: boolean;
   chosen?: InspectorNode | null;
+  containerPoint?: InspectorPoint | null;
+  containerMode?: boolean;
   onPick(imagePoint: InspectorPoint, element: InspectorNode | null): void;
 }) {
   const [hover, setHover] = useState<{
@@ -191,7 +210,7 @@ function PickerViewport({
           {},
         )
       : null;
-  const crosshair = hover && !elementMode ? effectivePoint(hover) : null;
+  const crosshair = hover && (!elementMode || containerMode) ? effectivePoint(hover) : null;
   const hoverText = elementMode
     ? hover?.element
       ? (hover.element.resourceId ?? 'No resource ID')
@@ -211,7 +230,11 @@ function PickerViewport({
         if (located) onPick(effectivePoint(located), located.element);
       }}
       role="application"
-      aria-label="Device screen. Click to set the coordinate."
+      aria-label={
+        containerMode
+          ? 'Device screen. Click to inspect the container.'
+          : 'Device screen. Click to set the coordinate.'
+      }
     >
       <img
         src={imageUrl}
@@ -247,6 +270,23 @@ function PickerViewport({
           />
         </>
       ) : null}
+      {containerPoint && (
+        <div className="pointer-events-none absolute inset-0" aria-label="Picked point">
+          <SlotMarkers
+            spec={{
+              unit: 'percent',
+              slots: [{ key: 'inspect', label: 'Position', xField: 'x', yField: 'y' }],
+            }}
+            values={{
+              inspect: {
+                x: (containerPoint.x / width) * 100,
+                y: (containerPoint.y / height) * 100,
+              },
+            }}
+            snapshot={snapshot}
+          />
+        </div>
+      )}
       <SlotMarkers spec={spec} values={values} snapshot={snapshot} activeKey={activeKey} />
       {hover && hoverText ? (
         <span
@@ -306,12 +346,33 @@ export function CoordinatePickerDialog({
   const [activeKey, setActiveKey] = useState(
     spec.slots.find((slot) => !initial[slot.key])?.key ?? spec.slots[0]?.key ?? '',
   );
-  const [chosen, setChosen] = useState<InspectorNode | null>(null);
+  const [picked, setChosen] = useState<InspectorNode | null>(null);
+  const [selectionCapture, setSelectionCapture] = useState('');
+  const captureKey =
+    snapshot && snapshot.deviceId === deviceId && !capturing
+      ? `${deviceId}:${snapshot.snapshotId}`
+      : '';
+  const selectionCurrent = Boolean(captureKey && captureKey === selectionCapture);
+  const chosen = useMemo(
+    () =>
+      selectionCurrent && picked
+        ? {
+            ...picked,
+            resourceId: selector
+              ? (snapshot?.selectorHierarchy?.nodes.find((n) => n.nodeId === picked.nodeId)
+                  ?.resourceId ?? picked.resourceId)
+              : picked.resourceId,
+          }
+        : null,
+    [selectionCurrent, picked, selector, snapshot],
+  );
   const [snap, setSnap] = useState(false);
   // Clicked point and the element inspected there (details, copy, selector).
   const [inspectPoint, setInspectPoint] = useState<InspectorPoint | null>(null);
   const [inspectedId, setInspectedId] = useState<string | null>(null);
-  const inspected = snapshot?.nodes.find((node) => node.nodeId === inspectedId) ?? null;
+  const inspected = selectionCurrent
+    ? (snapshot?.nodes.find((node) => node.nodeId === inspectedId) ?? null)
+    : null;
   const autoCaptured = useRef(false);
   const imageUrl = snapshotImageUrl(snapshot);
 
@@ -327,7 +388,41 @@ export function CoordinatePickerDialog({
     })();
   }, [capture, loadDevices]);
 
-  const selectorOk = selector ? selectorAccepts(selector, chosen?.resourceId) : false;
+  const containerMode = Boolean(selector?.container);
+  const duplicateContainer = useMemo(() => {
+    const id =
+      selectionCurrent && picked
+        ? (snapshot?.selectorHierarchy?.nodes.find((n) => n.nodeId === picked.nodeId)?.resourceId ??
+          picked.resourceId)
+        : undefined;
+    if (!containerMode || !id || !snapshot) return false;
+    const rich = snapshot.selectorHierarchy;
+    if (rich) {
+      const clips = selectorHierarchyClips(rich, {
+        width: snapshot.screen.width ?? snapshot.screenshot.width,
+        height: snapshot.screen.height ?? snapshot.screenshot.height,
+      });
+      if (clips)
+        return (
+          rich.nodes.filter(
+            (n, i) =>
+              n.resourceId === id &&
+              n.bounds &&
+              clips[i].left < clips[i].right &&
+              clips[i].top < clips[i].bottom,
+          ).length > 1
+        );
+    }
+    return (
+      snapshot.nodes.filter(
+        (n) =>
+          n.resourceId === id && n.bounds.left < n.bounds.right && n.bounds.top < n.bounds.bottom,
+      ).length > 1
+    );
+  }, [containerMode, picked, selectionCurrent, snapshot]);
+  const selectorOk = selector
+    ? selectorAccepts(selector, chosen?.resourceId) && !duplicateContainer
+    : false;
   const packageOk = packageTarget ? packageAccepts(packageTarget, chosen?.packageName) : false;
   const elementMode = Boolean(selector || packageTarget);
   const complete = selector
@@ -375,6 +470,7 @@ export function CoordinatePickerDialog({
 
   const pick = (imagePoint: InspectorPoint, element: InspectorNode | null) => {
     if (!snapshot) return;
+    setSelectionCapture(captureKey);
     setInspectPoint(imagePoint);
     setInspectedId(element?.nodeId ?? null);
     if (elementMode) {
@@ -414,12 +510,20 @@ export function CoordinatePickerDialog({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1">
               <h2 id="coordinate-picker-title" className="text-sm font-semibold">
-                {selector ? 'Pick element' : packageTarget ? 'Pick app' : 'Pick coordinates'} ·{' '}
-                {nodeLabel}
+                {containerMode
+                  ? 'Pick container'
+                  : selector
+                    ? 'Pick element'
+                    : packageTarget
+                      ? 'Pick app'
+                      : 'Pick coordinates'}{' '}
+                · {nodeLabel}
               </h2>
               <InfoTooltip label="Device picker">
                 {selector
-                  ? 'Click an element on the device screen. Its resource ID is used as the selector.'
+                  ? containerMode
+                    ? 'Click inside the list, then choose its container from Elements at this point.'
+                    : 'Click an element on the device screen. Its resource ID is used as the selector.'
                   : packageTarget
                     ? 'Click any element in the app you want to launch. Its package name will be used.'
                     : `Click on the device screen. Values are saved in ${unitLabel}.`}
@@ -440,6 +544,7 @@ export function CoordinatePickerDialog({
           <div className="flex min-w-0 flex-1 items-center justify-center bg-editor-canvas p-5">
             {snapshot && imageUrl ? (
               <PickerViewport
+                key={captureKey}
                 snapshot={snapshot}
                 imageUrl={imageUrl}
                 spec={spec}
@@ -448,6 +553,8 @@ export function CoordinatePickerDialog({
                 snap={snap}
                 elementMode={elementMode}
                 chosen={elementMode ? chosen : inspected}
+                containerMode={containerMode}
+                containerPoint={containerMode && selectionCurrent ? inspectPoint : null}
                 onPick={pick}
               />
             ) : (
@@ -540,10 +647,12 @@ export function CoordinatePickerDialog({
               {selector || packageTarget ? (
                 <div className="space-y-2">
                   <div className="flex items-center gap-1 text-xs font-medium">
-                    {selector ? 'Selector' : 'Application package'}
+                    {containerMode ? 'Container' : selector ? 'Selector' : 'Application package'}
                     <InfoTooltip label={selector ? 'Selector selection' : 'App selection'}>
                       {selector
-                        ? "Hover the screen to see each element's resource ID, then click one. Only a real resource ID can be used; visible text alone is not a selector."
+                        ? containerMode
+                          ? 'Select the list container with a resource ID. The matching title inside it does not need its own ID.'
+                          : "Hover the screen to see each element's resource ID, then click one. Only a real resource ID can be used; visible text alone is not a selector."
                         : 'Open the target app on the device, then click an element inside it. Picking its home-screen icon may select the launcher package instead.'}
                     </InfoTooltip>
                   </div>
@@ -564,9 +673,13 @@ export function CoordinatePickerDialog({
                       </div>
                       {selector && !selectorOk ? (
                         <p className="mt-1.5 text-destructive">
-                          {chosen.resourceId
-                            ? 'This resource ID does not match the selector format (package:id/name).'
-                            : 'This element has no resource ID. Pick its parent or a nearby element, or switch the node to coordinates.'}
+                          {duplicateContainer
+                            ? 'This resource ID identifies more than one visible container. Choose a different container.'
+                            : containerMode
+                              ? 'This element has no resource ID. Choose the surrounding list from Elements at this point.'
+                              : chosen.resourceId
+                                ? 'This resource ID is not supported by the loaded catalog. Refresh the catalog.'
+                                : 'No resource ID for this targeting mode. Pick an element with a resource ID, or switch the node to coordinates.'}
                         </p>
                       ) : null}
                       {packageTarget && !packageOk ? (
@@ -649,9 +762,10 @@ export function CoordinatePickerDialog({
               {snapshot ? (
                 <div className="border-t border-border pt-3">
                   <ElementInspector
+                    resourceIdOnly={containerMode}
                     snapshot={snapshot}
-                    point={inspectPoint}
-                    selectedId={inspectedId}
+                    point={selectionCurrent ? inspectPoint : null}
+                    selectedId={selectionCurrent ? inspectedId : null}
                     onSelect={(node) => {
                       setInspectedId(node.nodeId);
                       if (elementMode) setChosen(node);
@@ -667,7 +781,9 @@ export function CoordinatePickerDialog({
               </Button>
               <Button size="sm" onClick={apply} disabled={!complete}>
                 {selector
-                  ? 'Use this resource ID'
+                  ? containerMode
+                    ? 'Use this container'
+                    : 'Use this resource ID'
                   : packageTarget
                     ? 'Use this app'
                     : `Use ${spec.slots.length === 1 ? 'this point' : 'these points'}`}
@@ -686,12 +802,14 @@ export function CoordinateTargetCard({
   spec,
   bindings,
   bindingInputs,
+  nodeLabels,
   onApply,
 }: {
   nodeLabel: string;
   spec: CoordinateTargetSpec;
   bindings: Record<string, WorkflowBinding>;
   bindingInputs: Record<string, BindingInputDefinition>;
+  nodeLabels?: Readonly<Record<string, string>>;
   onApply(values: SlotValues): void;
 }) {
   const [open, setOpen] = useState(false);
@@ -702,6 +820,20 @@ export function CoordinateTargetCard({
     [bindings, spec.slots],
   ) as SlotValues;
   const anySet = spec.slots.some((slot) => values[slot.key]);
+  const hasReferences = spec.slots.some(
+    (slot) => referenceLabel(bindings[slot.xField]) || referenceLabel(bindings[slot.yField]),
+  );
+  const fieldLabel = (field: string) =>
+    referenceLabel(bindings[field], nodeLabels) ??
+    (bindings[field]?.kind === 'LITERAL' ? String(bindings[field].value ?? 'Not set') : 'Not set');
+  const summary = spec.slots
+    .map((slot) => {
+      const prefix = spec.slots.length > 1 ? `${slot.label} ` : '';
+      return values[slot.key]
+        ? prefix + formatSlotValue(values[slot.key], spec.unit)
+        : `${prefix}X: ${fieldLabel(slot.xField)}; Y: ${fieldLabel(slot.yField)}`;
+    })
+    .join(' → ');
 
   return (
     <div className="flex items-center gap-3 rounded-lg border border-dashed border-border bg-secondary/40 p-2.5">
@@ -723,22 +855,20 @@ export function CoordinateTargetCard({
       )}
       <div className="min-w-0 flex-1 text-xs">
         <div className="flex items-center gap-1 font-medium">
-          {anySet ? 'Picked on device' : 'Pick on device'}
+          {hasReferences
+            ? 'Coordinates from bindings'
+            : anySet
+              ? 'Picked on device'
+              : 'Pick on device'}
           <InfoTooltip label="Coordinate picker">
             Capture a device screen, select each point, then apply it to the draft. Percent
             coordinates adapt to each device’s screen; pixel coordinates use its resolution.
+            Applying replaces the complete point pairs with fixed coordinates. Cancel keeps existing
+            bindings.
           </InfoTooltip>
         </div>
         <div className="truncate text-[11px] text-muted-foreground">
-          {anySet
-            ? spec.slots
-                .map(
-                  (slot) =>
-                    (spec.slots.length > 1 ? `${slot.label} ` : '') +
-                    formatSlotValue(values[slot.key], spec.unit),
-                )
-                .join(' → ')
-            : 'No points selected'}
+          {hasReferences || anySet ? summary : 'No points selected'}
         </div>
       </div>
       <Button
@@ -787,14 +917,7 @@ export function SelectorTargetCard({
   const [open, setOpen] = useState(false);
   const current = readSelectorValue(spec, bindings);
   const binding = bindings[spec.field];
-  const reference =
-    binding?.kind === 'WORKFLOW_INPUT'
-      ? `Workflow input · ${binding.inputName || 'Choose an input'}`
-      : binding?.kind === 'NODE_OUTPUT'
-        ? `Node output · ${binding.nodeId || 'Choose a node'} · ${binding.field || 'Choose a field'}`
-        : binding?.kind === 'FLOW_VARIABLE' || binding?.kind === 'GLOBAL_VARIABLE'
-          ? `${binding.kind === 'FLOW_VARIABLE' ? 'Flow' : 'Run-group'} variable · ${binding.name || 'Choose a variable'}`
-          : null;
+  const reference = referenceLabel(binding);
   return (
     <div className="flex items-center gap-3 rounded-lg border border-dashed border-border bg-secondary/40 p-2.5">
       <span className="grid size-9 shrink-0 place-items-center rounded-md bg-card text-[var(--g-blue,#1a73e8)]">
@@ -802,11 +925,13 @@ export function SelectorTargetCard({
       </span>
       <div className="min-w-0 flex-1 text-xs">
         <div className="flex items-center gap-1 font-medium">
-          {reference
-            ? 'Resource ID from binding'
-            : current
-              ? 'Resource ID selected'
-              : 'Pick element on device'}
+          {spec.container
+            ? 'Container'
+            : reference
+              ? 'Resource ID from binding'
+              : current
+                ? 'Resource ID selected'
+                : 'Pick element on device'}
           <InfoTooltip label="Resource ID picker">
             Pick a visible element with a resource ID. Applying it replaces the current value source
             with a fixed resource ID. Cancel keeps the existing binding.
@@ -822,7 +947,8 @@ export function SelectorTargetCard({
         className="h-8 shrink-0"
         onClick={() => setOpen(true)}
       >
-        <MousePointerClick /> {current ? 'Re-pick' : 'Pick from device'}
+        <MousePointerClick />{' '}
+        {current ? 'Re-pick' : spec.container ? 'Pick on device' : 'Pick from device'}
       </Button>
       {open
         ? createPortal(

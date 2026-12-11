@@ -1,6 +1,10 @@
 import type { MouseEvent } from 'react';
 
-import type { InspectorNode, InspectorSnapshot } from '@domain/android-inspector/android-inspector';
+import type {
+  InspectorBounds,
+  InspectorNode,
+  InspectorSnapshot,
+} from '@domain/android-inspector/android-inspector';
 import { getScreenshotGeometry, toImagePoint } from '@domain/android-inspector/geometry';
 
 interface ScreenshotViewportProps {
@@ -8,6 +12,8 @@ interface ScreenshotViewportProps {
   snapshot: InspectorSnapshot;
   selectedNode: InspectorNode | null;
   onSelectPoint(point: { x: number; y: number }): void;
+  overlays?: ReadonlyArray<{ bounds: InspectorBounds; label: string; color: string }>;
+  disabled?: boolean;
 }
 
 export function ScreenshotViewport({
@@ -15,6 +21,8 @@ export function ScreenshotViewport({
   snapshot,
   selectedNode,
   onSelectPoint,
+  overlays = [],
+  disabled = false,
 }: ScreenshotViewportProps) {
   const { width, height } = snapshot.screenshot;
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -41,6 +49,7 @@ export function ScreenshotViewport({
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={handleClick}
       className="relative block w-full cursor-crosshair overflow-hidden rounded-md border border-border bg-black text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       style={{ aspectRatio: `${width} / ${height}` }}
@@ -59,6 +68,21 @@ export function ScreenshotViewport({
           style={overlay}
         />
       ) : null}
+      {overlays.map(({ bounds, label, color }, index) => (
+        <span
+          key={index}
+          title={label}
+          aria-hidden="true"
+          className="pointer-events-none absolute border-2"
+          style={{
+            left: `${(bounds.left / width) * 100}%`,
+            top: `${(bounds.top / height) * 100}%`,
+            width: `${(Math.max(0, bounds.right - bounds.left) / width) * 100}%`,
+            height: `${(Math.max(0, bounds.bottom - bounds.top) / height) * 100}%`,
+            borderColor: color,
+          }}
+        />
+      ))}
     </button>
   );
 }

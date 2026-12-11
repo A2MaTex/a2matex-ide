@@ -1,0 +1,617 @@
+{
+  "description": "Simple Find 0.4.0 CPU matcher and Studio preview vectors. No device IO.",
+  "cases": [
+    {
+      "id": "text-only",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "description-only",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node content-desc=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "",
+          "contentDescription": "Phiếu A"
+        }
+      }
+    },
+    {
+      "id": "same-node-text-or-description",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu A\" content-desc=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "Phiếu A",
+          "contentDescription": "Phiếu A"
+        }
+      }
+    },
+    {
+      "id": "unqualified-container",
+      "xml": "<hierarchy><node resource-id=\"homeLazyColumn\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "homeLazyColumn",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "contains-vietnamese",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"  Phiếu A 🎟️  \" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "CONTAINS",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "  Phiếu A 🎟️  ",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "case-sensitive",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"phiếu a\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "accent-sensitive",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phieu A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "no-attribute-concatenation",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu\" content-desc=\" A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "no-sibling-concatenation",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu\" bounds=\"[0,0][100,30]\"></node><node text=\" A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "prefer-matching-descendant",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node content-desc=\"Phiếu A\" bounds=\"[0,0][100,100]\"><node text=\"Phiếu A\" bounds=\"[10,10][90,25]\"></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            10,
+            10,
+            90,
+            25
+          ],
+          "point": [
+            50,
+            17
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "independent-preorder-not-global-depth",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node><node  bounds=\"[0,100][100,190]\"><node  bounds=\"[0,100][100,160]\"><node text=\"Phiếu A\" bounds=\"[0,100][100,130]\"></node></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "wrapper-only-match",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node content-desc=\"Phiếu A\" bounds=\"[0,0][100,100]\"><node text=\"Other\" bounds=\"[0,0][100,30]\"></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            100
+          ],
+          "point": [
+            50,
+            50
+          ],
+          "text": "",
+          "contentDescription": "Phiếu A"
+        }
+      }
+    },
+    {
+      "id": "hidden-descendant-not-preferred",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,100]\"><node text=\"Phiếu A\" visible-to-user=\"false\" bounds=\"[10,10][90,25]\"></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            100
+          ],
+          "point": [
+            50,
+            50
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "empty-ancestor",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node  bounds=\"[0,0][0,0]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "hidden-ancestor",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node visible-to-user=\"false\" bounds=\"[0,0][100,30]\"><node text=\"Phiếu A\" visible-to-user=\"true\" bounds=\"[0,0][100,30]\"></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "container-excluded",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" text=\"Phiếu A\" bounds=\"[0,0][100,200]\"></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "missing-bounds-wrapper",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "ancestor-clipping",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[5,5][95,195]\"><node text=\"Phiếu A\" bounds=\"[-10,10][120,100]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          5,
+          5,
+          95,
+          195
+        ],
+        "target": {
+          "bounds": [
+            5,
+            10,
+            95,
+            100
+          ],
+          "point": [
+            50,
+            55
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "duplicate-container",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,90]\"></node><node resource-id=\"com.example:id/list\" bounds=\"[0,100][100,190]\"></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "error": {
+          "code": "ELEMENT_AMBIGUOUS",
+          "reason": "container_ambiguous"
+        }
+      }
+    },
+    {
+      "id": "missing-container",
+      "xml": "<hierarchy/>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "error": {
+          "code": "ELEMENT_CONTAINER_NOT_FOUND",
+          "reason": "container_missing"
+        }
+      }
+    },
+    {
+      "id": "hidden-duplicate-container",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node><node resource-id=\"com.example:id/list\" visible-to-user=\"false\" bounds=\"[0,0][100,200]\"></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    }
+  ]
+}

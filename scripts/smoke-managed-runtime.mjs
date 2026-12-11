@@ -6,13 +6,15 @@ import { fileURLToPath } from 'node:url';
 
 const studioRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const executableName = process.platform === 'win32' ? 'a2matex-runtime.exe' : 'a2matex-runtime';
-const executable = path.join(
-  studioRoot,
-  'resources',
-  'runtime',
-  `${process.platform}-${process.arch}`,
-  executableName,
-);
+const executable = process.argv[2]
+  ? path.resolve(process.argv[2])
+  : path.join(
+      studioRoot,
+      'resources',
+      'runtime',
+      `${process.platform}-${process.arch}`,
+      executableName,
+    );
 
 accessSync(executable, process.platform === 'win32' ? constants.F_OK : constants.X_OK);
 const { RuntimeProcessManager } =
@@ -38,7 +40,7 @@ try {
   }
   const { session } = await manager.acquireReadySession();
   const client = new RuntimeHttpClient(session);
-  const expectedVersion = process.env.A2MATEX_RUNTIME_VERSION ?? '0.3.0';
+  const expectedVersion = process.env.A2MATEX_RUNTIME_VERSION ?? '0.4.0';
   assert.equal(status.runtimeVersion, expectedVersion);
   const input = {
     editorGraph: {
@@ -129,8 +131,152 @@ try {
     source: 'LITERAL',
     value: 0,
   });
+  const targeting = JSON.parse(
+    readFileSync(path.join(studioRoot, 'tests/fixtures/dynamic-targeting-workflow.json'), 'utf8'),
+  );
+  const dynamic = await client.compile({
+    editorGraph: targeting.editorGraph,
+    inputSchema: targeting.inputSchema,
+  });
+  assert.equal(dynamic.validation.status, 'VALID');
+  assert.equal(dynamic.runtimeIr.minimumRuntimeVersion, '0.4.0');
+  const tap = dynamic.runtimeIr.nodes.find((node) => node.id === 'target');
+  assert.deepEqual(tap.inputs.x, {
+    source: 'NODE_OUTPUT',
+    nodeId: 'producer',
+    field: 'durationMs',
+  });
+  assert.deepEqual(tap.inputs.y, { source: 'WORKFLOW_INPUT', inputName: 'tapY' });
+  const literalGraph = structuredClone(targeting.editorGraph);
+  literalGraph.nodes.find((node) => node.id === 'target').bindings = {
+    x: { kind: 'LITERAL', value: 200 },
+    y: { kind: 'LITERAL', value: 450 },
+  };
+  const literalTarget = await client.compile({
+    editorGraph: literalGraph,
+    inputSchema: targeting.inputSchema,
+  });
+  assert.equal(literalTarget.validation.status, 'VALID');
+  assert.equal(literalTarget.runtimeIr.minimumRuntimeVersion, '0.1.0');
+  const invalidSchema = structuredClone(targeting.inputSchema);
+  invalidSchema.properties.tapY.type = 'number';
+  const incompatibleTarget = await client.compile({
+    editorGraph: targeting.editorGraph,
+    inputSchema: invalidSchema,
+  });
+  assert.equal(incompatibleTarget.validation.status, 'INVALID');
+  assert.ok(
+    incompatibleTarget.validation.errors.some(
+      (issue) => issue.code === 'NODE_VALUE_BINDING_INVALID',
+    ),
+  );
+  const findExample = JSON.parse(
+    readFileSync(path.join(studioRoot, 'examples/find-element/compile-workflow.json'), 'utf8'),
+  );
+  assert.ok(
+    info.supportedNodes.some((node) => node.type === 'android.find_element'),
+    'Selected Runtime binary lacks android.find_element. Use a current Runtime build; version 0.4.0 alone does not prove handler support.',
+  );
+  const findCompiled = await client.compile(findExample);
+  assert.equal(
+    findCompiled.validation.status,
+    'VALID',
+    JSON.stringify(findCompiled.validation.errors),
+  );
+  assert.equal(findCompiled.runtimeIr.minimumRuntimeVersion, '0.4.0');
+  const findSource = findExample.editorGraph.nodes.find(
+    (node) => node.type === 'android.find_element',
+  );
+  const findNode = findCompiled.runtimeIr.nodes.find((node) => node.id === findSource.id);
+  assert.deepEqual(findNode.config, findSource.config);
+  assert.deepEqual(findNode.inputs.keyword, { source: 'WORKFLOW_INPUT', inputName: 'wantedTitle' });
+  assert.deepEqual(findNode.inputs.containerResourceId, {
+    source: 'LITERAL',
+    value: 'com.example:id/list',
+  });
+  for (const type of ['android.tap', 'android.long_press']) {
+    const action = findCompiled.runtimeIr.nodes.find((node) => node.type === type);
+    for (const field of ['x', 'y'])
+      assert.deepEqual(action.inputs[field], {
+        source: 'NODE_OUTPUT',
+        nodeId: findSource.id,
+        field,
+      });
+  }
+  // The same raw ID must compile through both query nodes, both actions and Find.
+  for (const resourceId of ['android:id/button1', 'homeLazyColumn', '  Tiếng Việt 🐱  ']) {
+    const queryGraph = structuredClone(graph);
+    for (const node of queryGraph.nodes) {
+      if (node.type === 'android.read_text' || node.type === 'android.check_element')
+        node.bindings.selector_id = { kind: 'LITERAL', value: resourceId };
+    }
+    const queryResult = await client.compile({
+      editorGraph: queryGraph,
+      inputSchema: input.inputSchema,
+    });
+    assert.equal(
+      queryResult.validation.status,
+      'VALID',
+      JSON.stringify(queryResult.validation.errors),
+    );
+    for (const node of queryResult.runtimeIr.nodes) {
+      if (node.type === 'android.read_text' || node.type === 'android.check_element')
+        assert.deepEqual(node.inputs.selector_id, { source: 'LITERAL', value: resourceId });
+    }
+    const actionGraph = structuredClone(findExample);
+    for (const node of actionGraph.editorGraph.nodes) {
+      if (node.type === 'android.find_element')
+        node.bindings.containerResourceId = { kind: 'LITERAL', value: resourceId };
+      if (node.type === 'android.tap' || node.type === 'android.long_press') {
+        const duration = node.bindings.durationMs;
+        node.config = { targetMode: 'SELECTOR_ID' };
+        node.bindings = {
+          selector_id: { kind: 'LITERAL', value: resourceId },
+          ...(duration ? { durationMs: duration } : {}),
+        };
+      }
+    }
+    const actionResult = await client.compile(actionGraph);
+    assert.equal(
+      actionResult.validation.status,
+      'VALID',
+      JSON.stringify(actionResult.validation.errors),
+    );
+    for (const node of actionResult.runtimeIr.nodes) {
+      const field = node.type === 'android.find_element' ? 'containerResourceId' : 'selector_id';
+      if (node.inputs[field])
+        assert.deepEqual(node.inputs[field], { source: 'LITERAL', value: resourceId });
+    }
+  }
+  const oldFind = structuredClone(findExample);
+  oldFind.editorGraph.nodes.find((node) => node.id === findSource.id).config = {
+    container: { steps: [] },
+    item: { steps: [] },
+    conditions: [],
+    target: { kind: 'SELF' },
+    matchPolicy: 'FIRST',
+    search: findSource.config.search,
+  };
+  const rejectedOldFind = await client.compile(oldFind);
+  assert.equal(rejectedOldFind.validation.status, 'INVALID');
+  assert.ok(
+    rejectedOldFind.validation.errors.some((issue) => issue.code === 'NODE_CONFIG_INVALID'),
+  );
+  const bypass = structuredClone(findExample);
+  bypass.editorGraph.nodes.find((node) => node.id === findSource.id).errorPolicy = 'ERROR_BRANCH';
+  bypass.editorGraph.edges.push({
+    id: 'find-bypass',
+    sourceNodeId: findSource.id,
+    sourcePort: 'error',
+    targetNodeId: bypass.editorGraph.nodes.find((node) => node.type === 'android.tap').id,
+  });
+  const rejectedBypass = await client.compile(bypass);
+  assert.equal(rejectedBypass.validation.status, 'INVALID');
+  assert.ok(
+    rejectedBypass.validation.errors.some((issue) => issue.code === 'NODE_VALUE_BINDING_INVALID'),
+  );
   process.stdout.write(
-    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}; post-delay and typed query compilation, omitted/default wait and explicit zero passed.\n`,
+    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}; post-delay, typed query/dynamic targeting and Find-to-action compilation, cross-node qualified/unqualified resource IDs, literal version floor and invalid-source/old-Find-shape/bypass rejection passed.\n`,
   );
 } finally {
   try {

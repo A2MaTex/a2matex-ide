@@ -1,4 +1,5 @@
 import type { JsonValue } from '@shared/types/json-value';
+import type { FindElementDefinition } from '@domain/android-inspector/find-element-config';
 import {
   emptyObjectValueSchema,
   type FieldValueSchema,
@@ -108,7 +109,9 @@ export interface NodeDefinition {
   bindingInputs?: Record<string, BindingInputDefinition>;
   outputSchema?: ObjectValueSchema;
   configSchema?: ObjectValueSchema;
+  findElement?: FindElementDefinition;
   targeting?: {
+    bindingKinds?: BindingInputDefinition['bindingKinds'];
     modes: Array<{ mode: string; bindingSchema: ObjectValueSchema }>;
   };
   outputPortKeys?: string[];
@@ -172,17 +175,18 @@ export function bindingInputsFor(
   definition: NodeDefinition,
   config: Readonly<Record<string, JsonValue>>,
 ): Record<string, BindingInputDefinition> {
-  if (!definition.targeting) return { ...definition.bindingInputs };
+  if (!definition.targeting) return structuredClone(definition.bindingInputs ?? {});
   const schema = inputSchemaFor(definition, config);
   if (!schema) return {};
+  const bindingKinds = definition.targeting.bindingKinds ?? { LITERAL: { fields: ['value'] } };
   return Object.fromEntries(
     Object.entries(schema.properties).map(([name, valueSchema]) => [
       name,
       {
         name,
         required: schema.required.includes(name),
-        valueSchema,
-        bindingKinds: { LITERAL: { fields: ['value'] } },
+        valueSchema: structuredClone(valueSchema),
+        bindingKinds: structuredClone(bindingKinds),
       } satisfies BindingInputDefinition,
     ]),
   );

@@ -119,6 +119,8 @@ export function formatSlotValue(value: InspectorPoint | null, unit: CoordinateUn
 
 export interface SelectorTargetSpec {
   field: string;
+  /** Find picks a container; all selector nodes use the exact exposed resource ID. */
+  container?: boolean;
   pattern?: string;
 }
 
@@ -134,6 +136,8 @@ export function selectorTargetSpec(
   nodeType?: string,
 ): SelectorTargetSpec | null {
   const query = nodeType === 'android.read_text' || nodeType === 'android.check_element';
+  if (nodeType === 'android.find_element' && bindingInputs.containerResourceId)
+    return { field: 'containerResourceId', container: true };
   if (!query && targetMode !== 'SELECTOR_ID') return null;
   const field = query
     ? bindingInputs.selector_id
@@ -153,7 +157,7 @@ export function readSelectorValue(
   const binding = bindings[spec.field];
   if (!binding || binding.kind !== 'LITERAL') return null;
   const value = (binding as { value?: unknown }).value;
-  return typeof value === 'string' && value.trim() ? value : null;
+  return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
 /** Launch App: packageName can be copied from any inspected element in the foreground app. */
@@ -178,7 +182,7 @@ export function readPackageValue(
 }
 
 export function selectorAccepts(spec: SelectorTargetSpec, resourceId: string | undefined) {
-  if (!resourceId?.trim()) return false;
+  if (!resourceId?.length || /[\uD800-\uDFFF]/u.test(resourceId)) return false;
   if (!spec.pattern) return true;
   try {
     return new RegExp(spec.pattern).test(resourceId);

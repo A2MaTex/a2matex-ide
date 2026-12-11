@@ -147,6 +147,7 @@ export class DefaultAndroidInspectorService implements AndroidInspectorService {
       }
 
       let nodes: InspectorSnapshot['nodes'] = [];
+      let selectorHierarchy: InspectorSnapshot['selectorHierarchy'];
       if (coordinateSpaceCompatible) {
         const remotePath = `/sdcard/a2matex-inspector-${randomUUID()}.xml`;
         try {
@@ -158,6 +159,13 @@ export class DefaultAndroidInspectorService implements AndroidInspectorService {
           const parsed = parseUiHierarchy(hierarchy);
           nodes = parsed.nodes;
           warnings.push(...parsed.warnings);
+          if (screen.width === dimensions.width && screen.height === dimensions.height) {
+            selectorHierarchy = parsed.selectorHierarchy;
+          } else {
+            warnings.push(
+              'List selector preview unavailable: display orientation is not verified. Recapture the screen.',
+            );
+          }
         } catch (error) {
           if (error instanceof AndroidInspectorError && error.code === 'CAPTURE_TIMEOUT')
             throw error;
@@ -180,6 +188,7 @@ export class DefaultAndroidInspectorService implements AndroidInspectorService {
         },
         screen,
         nodes,
+        ...(selectorHierarchy ? { selectorHierarchy } : {}),
         warnings,
       };
     } catch (error) {

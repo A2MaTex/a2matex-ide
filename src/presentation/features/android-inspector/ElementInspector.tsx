@@ -70,11 +70,13 @@ export function ElementInspector({
   point,
   selectedId,
   onSelect,
+  resourceIdOnly = false,
 }: {
   snapshot: InspectorSnapshot;
   point: InspectorPoint | null;
   selectedId: string | null;
   onSelect(node: InspectorNode): void;
+  resourceIdOnly?: boolean;
 }) {
   const candidates = useMemo(
     () => (point ? getInspectorCandidates(snapshot.nodes, point) : []),
@@ -82,6 +84,7 @@ export function ElementInspector({
   );
   const selected = candidates.find((node) => node.nodeId === selectedId) ?? null;
   const selector = selected ? createAndroidSelectorV1(selected) : null;
+  const copyable = resourceIdOnly ? selected?.resourceId : selector;
 
   return (
     <div className="space-y-3">
@@ -157,21 +160,26 @@ export function ElementInspector({
             className="w-full"
             size="sm"
             variant="secondary"
-            disabled={!selector}
+            disabled={!copyable}
             onClick={async () => {
-              if (!selector) return;
-              if (await copyText(JSON.stringify(selector, null, 2))) {
+              if (!copyable) return;
+              if (
+                await copyText(
+                  resourceIdOnly ? selected!.resourceId! : JSON.stringify(selector, null, 2),
+                )
+              ) {
                 toast.success('Android selector copied');
               } else {
                 toast.error('Unable to copy Android selector');
               }
             }}
           >
-            <Copy /> Copy selector
+            <Copy /> {resourceIdOnly ? 'Copy resource ID' : 'Copy selector'}
           </Button>
-          {!selector ? (
+          {!copyable ? (
             <p className="text-[11px] leading-4 text-muted-foreground">
-              This element has no resource ID, so it has no Android selector.
+              This element has no resource ID. Inspect its surrounding elements or use coordinates
+              for an action.
             </p>
           ) : null}
         </div>

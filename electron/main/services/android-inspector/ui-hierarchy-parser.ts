@@ -2,8 +2,15 @@ import { SaxesParser } from 'saxes';
 
 import { AndroidInspectorError } from '@application/android-inspector/android-inspector';
 import type { InspectorBounds, InspectorNode } from '@domain/android-inspector/android-inspector';
+import {
+  SELECTOR_HIERARCHY_MAX_BYTES,
+  type SelectorHierarchy,
+  type SelectorHierarchyNode,
+} from '@domain/android-inspector/android-inspector';
 
 const DEFAULT_MAX_NODES = 20_000;
+const MIN_XML_EDGE = -(2 ** 31);
+const MAX_XML_EDGE = 2 ** 31 - 1;
 const boundsPattern = /^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$/;
 
 function optionalAttribute(attributes: Record<string, string>, name: string) {
@@ -36,7 +43,52 @@ export function parseInspectorBounds(value: string | undefined): InspectorBounds
 
 export interface ParsedUiHierarchy {
   nodes: InspectorNode[];
+  selectorHierarchy?: SelectorHierarchy;
   warnings: string[];
+}
+
+function matchingNode(
+  attributes: Record<string, string>,
+  index: number,
+  parent: number,
+  inheritedVisible: boolean,
+): SelectorHierarchyNode | null {
+  const node: SelectorHierarchyNode = {
+    nodeId: `node-${index}`,
+    parent,
+    subtreeEnd: 0,
+    visible: inheritedVisible && attributes['visible-to-user'] !== 'false',
+    resourceId: attributes['resource-id'] ?? '',
+    text: attributes.text ?? '',
+    contentDescription: attributes['content-desc'] ?? '',
+  };
+  if (Object.hasOwn(attributes, 'class')) node.className = attributes.class;
+  if (Object.hasOwn(attributes, 'package')) node.packageName = attributes.package;
+  const states = {
+    'visible-to-user': 'visible',
+    enabled: 'enabled',
+    clickable: 'clickable',
+    'long-clickable': 'longClickable',
+    checkable: 'checkable',
+    checked: 'checked',
+    selected: 'selected',
+    scrollable: 'scrollable',
+  } as const;
+  for (const [xmlName, name] of Object.entries(states)) {
+    const value = attributes[xmlName];
+    if (value === undefined) continue;
+    if (value !== 'true' && value !== 'false') return null;
+    if (name !== 'visible') node[name] = value === 'true';
+  }
+  if (attributes.bounds !== undefined) {
+    const parts = attributes.bounds.match(boundsPattern)?.slice(1).map(Number);
+    if (!parts || parts.some((v) => !Number.isInteger(v) || v < MIN_XML_EDGE || v > MAX_XML_EDGE))
+      return null;
+    const [left, top, right, bottom] = parts;
+    if (left > right || top > bottom) return null;
+    node.bounds = { left, top, right, bottom };
+  }
+  return node;
 }
 
 export function parseUiHierarchy(
@@ -53,7 +105,28 @@ export function parseUiHierarchy(
 
   const maxNodes = options.maxNodes ?? DEFAULT_MAX_NODES;
   const nodes: InspectorNode[] = [];
-  const stack: Array<{ name: string; nodeId?: string }> = [];
+  const stack: Array<{
+    name: string;
+    retainedParent?: string;
+    selectorIndex?: number;
+    depth: number;
+    namespace: string;
+  }> = [];
+  const hierarchy: SelectorHierarchy = {
+    nodes: [
+      {
+        nodeId: 'hierarchy',
+        parent: -1,
+        subtreeEnd: 0,
+        visible: true,
+        resourceId: '',
+        text: '',
+        contentDescription: '',
+      },
+    ],
+  };
+  let matchingAvailable = Buffer.byteLength(xml, 'utf8') <= SELECTOR_HIERARCHY_MAX_BYTES;
+  let seenRoot = false;
   let skippedBounds = 0;
   let parserError: Error | null = null;
   let traversalIndex = 0;
@@ -65,8 +138,26 @@ export function parseUiHierarchy(
   parser.on('doctype', () => {
     parserError = new Error('DOCTYPE is not supported');
   });
+  parser.on('text', (text) => {
+    if (/[^\p{White_Space}]/u.test(text)) matchingAvailable = false;
+  });
+  parser.on('cdata', (text) => {
+    if (/[^\p{White_Space}]/u.test(text)) matchingAvailable = false;
+  });
+  parser.on('processinginstruction', () => {
+    matchingAvailable = false;
+  });
   parser.on('opentag', (tag) => {
     let nodeId: string | undefined;
+    const frame = stack.at(-1);
+    let selectorIndex: number | undefined;
+    const depth = frame?.depth ?? 0;
+    const namespace = tag.attributes.xmlns ?? frame?.namespace ?? '';
+    if (namespace !== '') matchingAvailable = false;
+    if (!frame) {
+      if (seenRoot || tag.name !== 'hierarchy') matchingAvailable = false;
+      seenRoot = true;
+    } else if (tag.name !== 'node') matchingAvailable = false;
     if (tag.name === 'node') {
       if (traversalIndex >= maxNodes) {
         throw new AndroidInspectorError(
@@ -76,19 +167,33 @@ export function parseUiHierarchy(
       }
       const index = traversalIndex;
       traversalIndex += 1;
+      if (matchingAvailable) {
+        const parent = frame?.selectorIndex ?? 0;
+        const complete = matchingNode(
+          tag.attributes,
+          index,
+          parent,
+          hierarchy.nodes[parent].visible,
+        );
+        if (!complete) matchingAvailable = false;
+        else {
+          selectorIndex = hierarchy.nodes.length;
+          hierarchy.nodes.push(complete);
+        }
+      }
       const bounds = parseInspectorBounds(tag.attributes.bounds);
       if (!bounds) {
         skippedBounds += 1;
       } else {
         nodeId = `node-${index}`;
-        const parentId = [...stack].reverse().find((entry) => entry.nodeId)?.nodeId;
+        const parentId = frame?.retainedParent;
         nodes.push({
           nodeId,
           ...(parentId ? { parentId } : {}),
           traversalIndex: index,
-          depth: stack.filter((entry) => entry.name === 'node').length,
+          depth,
           packageName: optionalAttribute(tag.attributes, 'package'),
-          resourceId: optionalAttribute(tag.attributes, 'resource-id'),
+          resourceId: tag.attributes['resource-id'] || undefined,
           className: optionalAttribute(tag.attributes, 'class') ?? 'android.view.View',
           text: optionalAttribute(tag.attributes, 'text'),
           contentDescription: optionalAttribute(tag.attributes, 'content-desc'),
@@ -98,10 +203,18 @@ export function parseUiHierarchy(
         });
       }
     }
-    stack.push({ name: tag.name, ...(nodeId ? { nodeId } : {}) });
+    stack.push({
+      name: tag.name,
+      retainedParent: nodeId ?? frame?.retainedParent,
+      selectorIndex,
+      depth: depth + (tag.name === 'node' ? 1 : 0),
+      namespace,
+    });
   });
   parser.on('closetag', () => {
-    stack.pop();
+    const frame = stack.pop();
+    if (frame?.selectorIndex !== undefined)
+      hierarchy.nodes[frame.selectorIndex].subtreeEnd = hierarchy.nodes.length;
   });
 
   try {
@@ -118,11 +231,17 @@ export function parseUiHierarchy(
     );
   }
 
+  hierarchy.nodes[0].subtreeEnd = hierarchy.nodes.length;
   return {
     nodes,
-    warnings:
-      skippedBounds > 0
+    ...(matchingAvailable && seenRoot ? { selectorHierarchy: hierarchy } : {}),
+    warnings: [
+      ...(skippedBounds > 0
         ? [`Ignored ${skippedBounds} hierarchy node(s) with invalid or empty bounds.`]
-        : [],
+        : []),
+      ...(!matchingAvailable
+        ? ['List selector preview unavailable: hierarchy is incompatible with Runtime matching.']
+        : []),
+    ],
   };
 }

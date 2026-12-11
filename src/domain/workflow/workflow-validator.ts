@@ -13,7 +13,7 @@ import {
   type NodeDefinition,
   type PropertyDefinition,
 } from '@domain/workflow/node-definition';
-import { nodeOutputOptions } from '@domain/workflow/binding-options';
+import { bindingReferenceIssues } from '@domain/workflow/binding-options';
 import { nodeMessagesSchema } from '@domain/workflow/node-messages';
 import {
   terminalConnectionError,
@@ -24,7 +24,6 @@ import {
   validateNodeConfigurationDraft,
 } from '@domain/workflow/node-configuration-draft';
 import { isLiteralBinding } from '@domain/workflow/workflow-binding';
-import { workflowInputIsCompatible } from '@domain/workflow/workflow-inputs';
 import type { JsonValue } from '@shared/types/json-value';
 
 export interface WorkflowIssue {
@@ -122,10 +121,15 @@ function validateNodeProperties(
           : node.bindings[required];
     if (stored === undefined || stored === '') {
       issues.push(
-        issue(workflow, 'PROPERTY_REQUIRED', required + ' is required', {
-          nodeId: node.id,
-          propertyPath: (property?.storage === 'config' ? 'config.' : 'bindings.') + required,
-        }),
+        issue(
+          workflow,
+          'PROPERTY_REQUIRED',
+          (definition.properties.properties[required]?.title ?? 'This field') + ' is required.',
+          {
+            nodeId: node.id,
+            propertyPath: (property?.storage === 'config' ? 'config.' : 'bindings.') + required,
+          },
+        ),
       );
     }
   }
@@ -140,10 +144,15 @@ function validateNodeProperties(
     const property = definition.properties.properties[name];
     if (!property || property.storage !== storage) {
       issues.push(
-        issue(workflow, 'PROPERTY_UNKNOWN', name + ' is not supported by this node version', {
-          nodeId: node.id,
-          propertyPath: (storage === 'config' ? 'config.' : 'bindings.') + name,
-        }),
+        issue(
+          workflow,
+          'PROPERTY_UNKNOWN',
+          'Remove the saved setting that is not supported by this node version.',
+          {
+            nodeId: node.id,
+            propertyPath: (storage === 'config' ? 'config.' : 'bindings.') + name,
+          },
+        ),
       );
       continue;
     }
@@ -208,7 +217,7 @@ function validateEdge(
   return issues;
 }
 
-function validateBindingReferences(
+export function validateBindingReferences(
   workflow: WorkflowDocument,
   node: WorkflowNode,
   definition: NodeDefinition,
@@ -227,39 +236,19 @@ function validateBindingReferences(
   const issues: WorkflowIssue[] = [];
   for (const [field, input] of Object.entries(inputs)) {
     const binding = node.bindings[field];
-    if (binding?.kind === 'WORKFLOW_INPUT' && typeof binding.inputName === 'string') {
-      if (!workflowInputIsCompatible(workflowInputSchema, input, binding.inputName)) {
-        issues.push(
-          issue(
-            workflow,
-            'BINDING_SOURCE_INVALID',
-            `${field} references an incompatible workflow input`,
-            {
-              nodeId: node.id,
-              propertyPath: `bindings.${field}`,
-            },
-          ),
-        );
-      }
-    }
-    if (
-      binding?.kind === 'NODE_OUTPUT' &&
-      typeof binding.nodeId === 'string' &&
-      typeof binding.field === 'string' &&
-      !nodeOutputOptions(workflow, node.id, input, catalog).some(
-        (option) => option.nodeId === binding.nodeId && option.field === binding.field,
-      )
-    ) {
+    for (const message of bindingReferenceIssues(
+      input,
+      binding,
+      workflow,
+      node.id,
+      catalog,
+      workflowInputSchema,
+    )) {
       issues.push(
-        issue(
-          workflow,
-          'BINDING_SOURCE_INVALID',
-          `${field} references an unavailable node output`,
-          {
-            nodeId: node.id,
-            propertyPath: `bindings.${field}`,
-          },
-        ),
+        issue(workflow, 'BINDING_SOURCE_INVALID', message, {
+          nodeId: node.id,
+          propertyPath: `bindings.${field}`,
+        }),
       );
     }
   }
@@ -379,18 +368,20 @@ export function validateWorkflow(
       );
     }
     if (definition.switch) {
-      for (const port of [...switchRules(node.config).map(({ id }) => id), 'default']) {
+      const branches = switchRules(node.config).map(({ id }, index) => ({
+        port: id,
+        label: `Branch ${index + 1}`,
+      }));
+      for (const { port, label } of [...branches, { port: 'default', label: 'Default branch' }]) {
         const outgoing = workflow.edges.filter(
           (edge) => edge.sourceNodeId === node.id && edge.sourcePort === port,
         );
         if (outgoing.length !== 1) {
           issues.push(
-            issue(
-              workflow,
-              'SWITCH_ROUTE_REQUIRED',
-              `Switch port ${port} requires exactly one outgoing connection`,
-              { nodeId: node.id, propertyPath: `ports.${port}` },
-            ),
+            issue(workflow, 'SWITCH_ROUTE_REQUIRED', `${label}: connect exactly one next node.`, {
+              nodeId: node.id,
+              propertyPath: `ports.${port}`,
+            }),
           );
         }
       }

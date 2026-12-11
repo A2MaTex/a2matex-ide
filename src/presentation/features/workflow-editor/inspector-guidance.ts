@@ -7,7 +7,7 @@ const OPTION_GUIDES: Record<string, string> = {
   SCREEN_PERCENT:
     'Use 0–100 percent of each device’s screen: X from left to right, Y from top to bottom.',
   SELECTOR_ID:
-    'Find a visible Android element by its full resource ID, then use its center. Missing or ambiguous targets fail.',
+    'Find a visible Android element by its exact resource ID, then use its center. Missing or ambiguous targets fail.',
   FULL_SCREEN: 'Capture the entire device screen. No crop coordinates are needed.',
   KEYCODE_ENTER: 'Send Enter. The focused app may submit or insert a new line.',
   KEYCODE_SEARCH: 'Send the Android Search key. Only apps that handle it will start a search.',
@@ -30,7 +30,7 @@ const FIELD_GUIDES: Record<string, string> = {
   packageName:
     'The installed app’s package identifier, such as org.lineageos.etar, not its display name. Open the app before picking its package from the device.',
   selector_id:
-    'Use a full Android resource ID such as com.example:id/submit. Visible text and content descriptions are not resource IDs.',
+    'Use the exact Android resource ID, such as homeLazyColumn or com.example:id/submit. Visible text and content descriptions are not resource IDs.',
   waitMs:
     '0 checks once. Positive waits check immediately, then wait two seconds after each absent capture before checking again. Capture time counts toward this limit. Node timeout can end the search earlier; Cancel interrupts checking and Pause takes effect at a node boundary.',
   text: 'Enter text into the currently focused field. Focus it first with Tap. To submit, use a suitable Key Event or tap the app’s submit button.',
