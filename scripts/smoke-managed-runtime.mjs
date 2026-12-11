@@ -171,11 +171,11 @@ try {
     ),
   );
   const findExample = JSON.parse(
-    readFileSync(path.join(studioRoot, 'examples/find-element/compile-workflow.json'), 'utf8'),
+    readFileSync(path.join(studioRoot, 'examples/find-item/compile-workflow.json'), 'utf8'),
   );
   assert.ok(
-    info.supportedNodes.some((node) => node.type === 'android.find_element'),
-    'Selected Runtime binary lacks android.find_element. Use a current Runtime build; version 0.4.0 alone does not prove handler support.',
+    info.supportedNodes.some((node) => node.type === 'android.find_item'),
+    'Selected Runtime binary lacks android.find_item. Use a current Runtime build; version 0.4.0 alone does not prove handler support.',
   );
   const findCompiled = await client.compile(findExample);
   assert.equal(
@@ -185,7 +185,7 @@ try {
   );
   assert.equal(findCompiled.runtimeIr.minimumRuntimeVersion, '0.4.0');
   const findSource = findExample.editorGraph.nodes.find(
-    (node) => node.type === 'android.find_element',
+    (node) => node.type === 'android.find_item',
   );
   const findNode = findCompiled.runtimeIr.nodes.find((node) => node.id === findSource.id);
   assert.deepEqual(findNode.config, findSource.config);
@@ -225,7 +225,7 @@ try {
     }
     const actionGraph = structuredClone(findExample);
     for (const node of actionGraph.editorGraph.nodes) {
-      if (node.type === 'android.find_element')
+      if (node.type === 'android.find_item')
         node.bindings.containerResourceId = { kind: 'LITERAL', value: resourceId };
       if (node.type === 'android.tap' || node.type === 'android.long_press') {
         const duration = node.bindings.durationMs;
@@ -243,7 +243,7 @@ try {
       JSON.stringify(actionResult.validation.errors),
     );
     for (const node of actionResult.runtimeIr.nodes) {
-      const field = node.type === 'android.find_element' ? 'containerResourceId' : 'selector_id';
+      const field = node.type === 'android.find_item' ? 'containerResourceId' : 'selector_id';
       if (node.inputs[field])
         assert.deepEqual(node.inputs[field], { source: 'LITERAL', value: resourceId });
     }
@@ -276,7 +276,7 @@ try {
     rejectedBypass.validation.errors.some((issue) => issue.code === 'NODE_VALUE_BINDING_INVALID'),
   );
   process.stdout.write(
-    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}; post-delay, typed query/dynamic targeting and Find-to-action compilation, cross-node qualified/unqualified resource IDs, literal version floor and invalid-source/old-Find-shape/bypass rejection passed.\n`,
+    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}; post-delay, typed query/dynamic targeting and Find Item action binding compilation, cross-node qualified/unqualified resource IDs, literal version floor and invalid-source/old-Find-shape/bypass rejection passed.\n`,
   );
 } finally {
   try {

@@ -16,7 +16,7 @@ import type {
   WorkflowBindingKind,
 } from '@domain/workflow/node-definition';
 import type { JsonValue } from '@shared/types/json-value';
-import { findElementDefinition } from '@domain/android-inspector/find-element-config';
+import { findItemDefinition } from '@domain/android-inspector/find-item-config';
 
 const CATEGORY_LABELS: Record<CatalogNodeDefinition['category'], string> = {
   FLOW: 'Flow',
@@ -37,7 +37,7 @@ const NODE_ICONS: Record<string, string> = {
   'android.input_text': 'keyboard',
   'android.read_text': 'text-search',
   'android.check_element': 'scan-search',
-  'android.find_element': 'scan-search',
+  'android.find_item': 'scan-search',
   'android.key_event': 'keyboard',
   'android.launch_app': 'smartphone',
   'android.long_press': 'hand',
@@ -308,7 +308,7 @@ export function toWorkflowNodeCatalog(nodes: readonly CatalogNodeDefinition[]): 
     const inputSchema = primitiveObjectSchema(node.inputSchema);
     const outputSchema = primitiveObjectSchema(node.outputSchema);
     const switchNode = switchDefinition(node);
-    const findElement = findElementDefinition(node);
+    const findItem = findItemDefinition(node);
     return {
       type: node.type,
       version: 1,
@@ -335,7 +335,7 @@ export function toWorkflowNodeCatalog(nodes: readonly CatalogNodeDefinition[]): 
       outputPortKeys: [...node.outputPorts.ports],
       ...(node.outputPorts.dynamicPorts ? { dynamicOutputPortKeysFromRules: true } : {}),
       ...(switchNode ? { switch: switchNode } : {}),
-      ...(findElement ? { findElement } : {}),
+      ...(findItem ? { findItem } : {}),
       properties: toProperties(node),
       requiredCapabilities: node.capabilities.map((capability) => ({ ...capability })),
       requiredPermissions: [],

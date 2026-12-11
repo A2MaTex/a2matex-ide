@@ -13,6 +13,10 @@ import {
   useProjectStoreApi,
 } from '@presentation/features/project-session/use-project-store';
 import URL from '@/app/constants/url';
+import {
+  useNodeCatalogStore,
+  useNodeCatalogStoreApi,
+} from '@presentation/features/node-catalog/use-node-catalog-store';
 
 const capabilityItems = [
   'Versioned project manifest',
@@ -23,6 +27,11 @@ const capabilityItems = [
 export function ProjectHomePage() {
   const navigate = useNavigate();
   const projectStore = useProjectStoreApi();
+  const catalogStore = useNodeCatalogStoreApi();
+  const refreshCatalog = useNodeCatalogStore((state) => state.refresh);
+  const catalogRefreshing = useNodeCatalogStore((state) => state.refreshing);
+  const catalogError = useNodeCatalogStore((state) => state.error);
+  const catalogWarning = useNodeCatalogStore((state) => state.warning);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [detailsItem, setDetailsItem] = useState<RecentProjectItem | null>(null);
   const create = useProjectStore((state) => state.create);
@@ -40,11 +49,13 @@ export function ProjectHomePage() {
   const error = useProjectStore((state) => state.error);
   const busy = ['creating', 'importing', 'loading', 'opening'].includes(status);
   const refreshingCloud = cloudStatus === 'refreshing';
+  const syncing = refreshingCloud || catalogRefreshing;
   const recentItems = mergeRecentProjects(recentProjects, cloudIndex.projects);
 
   useEffect(() => {
     void loadRecent();
-  }, [loadRecent]);
+    void refreshCatalog();
+  }, [loadRecent, refreshCatalog]);
 
   const enterWorkspace = (projectId: string) =>
     navigate(URL.MainWorkflowHome.replace(':projectId', projectId));
@@ -104,13 +115,23 @@ export function ProjectHomePage() {
     });
   };
   const handleRefreshCloud = async () => {
-    if (await refreshCloudProjects()) {
-      toast.success('Cloud projects refreshed');
-      return;
-    }
-    toast.error('Cloud refresh failed', {
-      description: projectStore.getState().cloudError ?? 'Unable to refresh cloud projects.',
-    });
+    const [projects, catalog] = await Promise.allSettled([
+      cloudAvailable ? refreshCloudProjects() : Promise.resolve(true),
+      refreshCatalog(),
+    ]);
+    const failures: string[] = [];
+    if (
+      cloudAvailable &&
+      (projects.status === 'rejected' || !projects.value || projectStore.getState().cloudError)
+    )
+      failures.push('projects');
+    if (catalog.status === 'rejected' || !catalog.value) failures.push('node catalog');
+    if (failures.length === 0)
+      toast.success(cloudAvailable ? 'Projects and node catalog synced' : 'Node catalog synced');
+    else
+      toast.warning('Sync incomplete', {
+        description: `Could not refresh ${failures.join(' and ')}. ${catalogStore.getState().warning ?? catalogStore.getState().error ?? 'Saved data remains available when present.'}`,
+      });
   };
 
   return (
@@ -126,15 +147,15 @@ export function ProjectHomePage() {
             </p>
           </div>
           <div className="flex gap-2">
-            {cloudAvailable ? (
+            {cloudAvailable || window.studioHost?.catalog ? (
               <Button
                 variant="outline"
                 onClick={() => void handleRefreshCloud()}
-                disabled={busy || refreshingCloud}
-                title="Refresh the cloud project index without overwriting local drafts"
+                disabled={busy || syncing}
+                title="Refresh projects and node catalog without overwriting local drafts"
               >
-                <RefreshCw className={refreshingCloud ? 'animate-spin' : undefined} />
-                <span className="text-sm font-medium">{refreshingCloud ? 'Syncing…' : 'Sync'}</span>
+                <RefreshCw className={syncing ? 'animate-spin' : undefined} />
+                <span className="text-sm font-medium">{syncing ? 'Syncing…' : 'Sync'}</span>
               </Button>
             ) : null}
             <Button variant="outline" onClick={handleImport} disabled={busy}>
@@ -160,6 +181,14 @@ export function ProjectHomePage() {
         {cloudError ? (
           <div className="rounded-lg border border-warning/35 bg-warning/10 px-4 py-3 text-xs text-warning">
             Cloud operation: {cloudError}. Cached projects remain available when present.
+          </div>
+        ) : null}
+        {catalogRefreshing || catalogWarning || catalogError ? (
+          <div
+            role="status"
+            className="rounded-lg border border-border bg-secondary/40 px-4 py-3 text-xs text-muted-foreground"
+          >
+            Node catalog: {catalogRefreshing ? 'syncing…' : (catalogError ?? catalogWarning)}
           </div>
         ) : null}
 

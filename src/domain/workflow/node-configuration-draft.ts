@@ -26,9 +26,9 @@ import {
 import type { JsonValue } from '@shared/types/json-value';
 import { canonicalNodeMessages, nodeMessagesSchema } from '@domain/workflow/node-messages';
 import {
-  FIND_ELEMENT_TYPE,
+  FIND_ITEM_TYPE,
   validateFindConfiguration,
-} from '@domain/android-inspector/find-element-config';
+} from '@domain/android-inspector/find-item-config';
 
 export interface NodeConfigurationDraft {
   nodeId: string;
@@ -111,7 +111,7 @@ export function createNodeConfigurationDraft(
     inputSchema: structuredClone(inputSchema),
     bindingInputs,
     bindings:
-      definition?.type === FIND_ELEMENT_TYPE
+      definition?.type === FIND_ITEM_TYPE
         ? bindings
         : withBindingDefaults(bindingInputs, bindings, Boolean(definition?.targeting)),
     errorPolicy: node.errorPolicy,
@@ -205,8 +205,8 @@ export function validateNodeConfigurationDraft(
       })),
     );
   }
-  if (definition.type === FIND_ELEMENT_TYPE) {
-    issues.push(...validateFindConfiguration(draft.config, draft.bindings, definition.findElement));
+  if (definition.type === FIND_ITEM_TYPE) {
+    issues.push(...validateFindConfiguration(draft.config, draft.bindings, definition.findItem));
   } else if (definition.configSchema) {
     const supported = new Set(Object.keys(definition.configSchema.properties));
     const config = Object.fromEntries(
@@ -231,7 +231,7 @@ export function validateNodeConfigurationDraft(
   }
 
   const inputs: Record<string, BindingInputDefinition> =
-    definition.type === FIND_ELEMENT_TYPE
+    definition.type === FIND_ITEM_TYPE
       ? bindingInputsFor(definition, draft.config)
       : { ...draft.bindingInputs };
   if (definition.switch) {
@@ -392,7 +392,7 @@ export function configurationCommitPayload(
     nodeId: draft.nodeId,
     baseRevision: draft.baseRevision,
     config:
-      definition.type === FIND_ELEMENT_TYPE
+      definition.type === FIND_ITEM_TYPE
         ? structuredClone(draft.config)
         : definition.configSchema
           ? {
@@ -401,7 +401,7 @@ export function configurationCommitPayload(
             }
           : structuredClone(draft.config),
     bindings:
-      definition.type === FIND_ELEMENT_TYPE
+      definition.type === FIND_ITEM_TYPE
         ? structuredClone(draft.bindings)
         : withBindingDefaults(draft.bindingInputs, draft.bindings, Boolean(definition.targeting)),
     errorPolicy: draft.errorPolicy,

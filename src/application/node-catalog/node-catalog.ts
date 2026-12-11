@@ -22,6 +22,20 @@ export type {
 } from '@application/node-catalog/node-catalog.types';
 
 function asCatalogError(error: unknown): NodeCatalogError {
+  if (error instanceof AuthError) {
+    const code = {
+      AUTH_NETWORK_UNAVAILABLE: 'CATALOG_NETWORK_UNAVAILABLE',
+      AUTH_TIMEOUT: 'CATALOG_TIMEOUT',
+      AUTH_SERVER_ERROR: 'CATALOG_SERVER_ERROR',
+      AUTH_SESSION_EXPIRED: 'CATALOG_SESSION_EXPIRED',
+    } as const;
+    const mapped = code[error.code as keyof typeof code];
+    return new NodeCatalogError(
+      mapped ?? 'CATALOG_UNAUTHENTICATED',
+      mapped ? error.message : 'Sign in before loading the node catalog.',
+      error.retryable,
+    );
+  }
   return toNodeCatalogError(error);
 }
 
@@ -53,18 +67,20 @@ export class NodeCatalogService implements NodeCatalogClient {
     this.now = now;
   }
 
-  load(runtimeVersion: string): Promise<NodeCatalogSnapshot> {
-    return this.sync(runtimeVersion);
+  async load(runtimeVersion: string): Promise<NodeCatalogSnapshot> {
+    const scope = await this.scopeFor(runtimeVersion);
+    const cached = await this.cache.read(scope);
+    if (cached) return { ...cached, status: 'cached' };
+    return this.sync(scope, null);
   }
 
-  refresh(runtimeVersion: string): Promise<NodeCatalogSnapshot> {
-    return this.sync(runtimeVersion);
+  async refresh(runtimeVersion: string): Promise<NodeCatalogSnapshot> {
+    return this.sync(await this.scopeFor(runtimeVersion));
   }
 
-  private async sync(runtimeVersion: string): Promise<NodeCatalogSnapshot> {
-    const session = await this.auth.restore();
-    const accessToken = await this.auth.getValidAccessToken();
-    if (session.status !== 'authenticated' || !accessToken) {
+  private async scopeFor(runtimeVersion: string): Promise<NodeCatalogScope> {
+    const account = await this.auth.getLocalAccount(this.server);
+    if (!account) {
       throw new NodeCatalogError(
         'CATALOG_UNAUTHENTICATED',
         'Sign in before loading the node catalog.',
@@ -74,19 +90,25 @@ export class NodeCatalogService implements NodeCatalogClient {
 
     const parsedScope = nodeCatalogScopeSchema.safeParse({
       server: this.server,
-      account: session.account,
+      account,
       runtimeVersion,
     });
     if (!parsedScope.success) {
       throw new NodeCatalogError('CATALOG_INVALID_INPUT', 'The Runtime version is invalid.', false);
     }
 
-    const scope = parsedScope.data;
+    return parsedScope.data;
+  }
+
+  private sync(
+    scope: NodeCatalogScope,
+    cached?: NodeCatalogSnapshot | null,
+  ): Promise<NodeCatalogSnapshot> {
     const key = JSON.stringify(scope);
     const existing = this.inFlight.get(key);
     if (existing) return existing;
 
-    const request = this.syncScope(scope, accessToken).finally(() => {
+    const request = this.syncScope(scope, cached).finally(() => {
       if (this.inFlight.get(key) === request) this.inFlight.delete(key);
     });
     this.inFlight.set(key, request);
@@ -95,11 +117,19 @@ export class NodeCatalogService implements NodeCatalogClient {
 
   private async syncScope(
     scope: NodeCatalogScope,
-    accessToken: string,
+    existingCache?: NodeCatalogSnapshot | null,
   ): Promise<NodeCatalogSnapshot> {
-    const cached = await this.cache.read(scope);
+    const cached = existingCache === undefined ? await this.cache.read(scope) : existingCache;
 
     try {
+      const accessToken = await this.auth.getValidAccessToken();
+      if (!accessToken) {
+        throw new NodeCatalogError(
+          'CATALOG_UNAUTHENTICATED',
+          'Sign in before loading the node catalog.',
+          false,
+        );
+      }
       let result = await this.fetchWithAuthRetry({
         accessToken,
         runtimeVersion: scope.runtimeVersion,
@@ -153,7 +183,7 @@ export class NodeCatalogService implements NodeCatalogClient {
       ) {
         throw new NodeCatalogError(
           'CATALOG_CACHE_MISS',
-          'The node catalog is unavailable and no cached copy exists.',
+          'No saved node catalog is available. Connect to the backend once to download it.',
           true,
         );
       }
@@ -176,29 +206,7 @@ export class NodeCatalogService implements NodeCatalogClient {
       try {
         refreshedToken = await this.auth.refreshAccessToken();
       } catch (refreshError) {
-        if (refreshError instanceof AuthError) {
-          if (refreshError.code === 'AUTH_NETWORK_UNAVAILABLE') {
-            throw new NodeCatalogError(
-              'CATALOG_NETWORK_UNAVAILABLE',
-              'Unable to refresh the authenticated session.',
-              true,
-            );
-          }
-          if (refreshError.code === 'AUTH_TIMEOUT') {
-            throw new NodeCatalogError(
-              'CATALOG_TIMEOUT',
-              'Refreshing the authenticated session timed out.',
-              true,
-            );
-          }
-          if (refreshError.code === 'AUTH_SERVER_ERROR') {
-            throw new NodeCatalogError(
-              'CATALOG_SERVER_ERROR',
-              'The authentication service could not refresh the session.',
-              refreshError.retryable,
-            );
-          }
-        }
+        if (refreshError instanceof AuthError) throw asCatalogError(refreshError);
         throw new NodeCatalogError(
           'CATALOG_UNAUTHENTICATED',
           'Sign in before loading the node catalog.',

@@ -336,16 +336,16 @@ describe('T27 picker source boundaries', () => {
       'android.long_press',
       'android.read_text',
       'android.check_element',
-      'android.find_element',
+      'android.find_item',
     ]) {
       const query = type === 'android.read_text' || type === 'android.check_element';
       const base = catalog.find(
         (d) =>
           d.type ===
-          (query ? 'android.read_text' : type === 'android.find_element' ? 'android.tap' : type),
+          (query ? 'android.read_text' : type === 'android.find_item' ? 'android.tap' : type),
       )!;
       const inputs =
-        type === 'android.find_element'
+        type === 'android.find_item'
           ? {
               containerResourceId: {
                 ...bindingInputsFor(base, { targetMode: 'SELECTOR_ID' }).selector_id,
@@ -353,7 +353,7 @@ describe('T27 picker source boundaries', () => {
               },
             }
           : bindingInputsFor(base, { targetMode: 'SELECTOR_ID' });
-      const field = type === 'android.find_element' ? 'containerResourceId' : 'selector_id';
+      const field = type === 'android.find_item' ? 'containerResourceId' : 'selector_id';
       for (const resourceId of ['android:id/button1', 'homeLazyColumn', '  Tiếng Việt 🐱  ']) {
         useAndroidCaptureStore.setState({
           snapshot: {
@@ -374,20 +374,20 @@ describe('T27 picker source boundaries', () => {
         );
         fireEvent.click(
           screen.getByRole('button', {
-            name: type === 'android.find_element' ? 'Pick on device' : 'Pick from device',
+            name: type === 'android.find_item' ? 'Pick on device' : 'Pick from device',
           }),
         );
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
         expect(onApply).not.toHaveBeenCalled();
         fireEvent.click(
           screen.getByRole('button', {
-            name: type === 'android.find_element' ? 'Pick on device' : 'Pick from device',
+            name: type === 'android.find_item' ? 'Pick on device' : 'Pick from device',
           }),
         );
         pickPoint();
         fireEvent.click(
           screen.getByRole('button', {
-            name: type === 'android.find_element' ? 'Use this container' : 'Use this resource ID',
+            name: type === 'android.find_item' ? 'Use this container' : 'Use this resource ID',
           }),
         );
         expect(onApply).toHaveBeenCalledExactlyOnceWith(resourceId);

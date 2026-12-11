@@ -243,6 +243,24 @@ Khi application bị force-kill hoặc hệ điều hành crash, không thể b�
 
 ## 5. Recent Projects — Local First
 
+### Project index and node catalog sync
+
+On entering this screen, load saved projects and the account's saved node catalog
+first, then refresh the project index and catalog independently in the background.
+The home-page **Sync** button refreshes both; failure of either must not discard
+usable cached data from the other. Editor **Sync** keeps its existing draft-upload
+behavior. Opening the editor reuses the same catalog state instead of requiring
+another network request.
+
+Catalog disk cache is scoped to Backend URL, account and Runtime version. Reading
+it must not require a fresh access token. Network/token-refresh failures keep the
+palette available with a cached/offline notice. An explicitly expired/revoked
+session or logout still clears access to the account's in-memory catalog. With
+no valid saved copy, explain that one successful online download is required.
+Never synthesize missing definitions or rewrite cached catalog hashes. After a
+node/type rename, perform an online catalog sync once to obtain the new definition.
+
+
 Khi khởi động Studio với tài khoản đã đăng nhập, gọi `GET /projects` và lấy đủ các trang thuộc Publisher hiện tại để cập nhật cloud project index. Mỗi khi truy cập vào màn hình chính của studio hiển thị danh sách project, gọi lại api này một lần nữa để đảm bảo luôn có danh sách cloud projects mới nhất và ko gặp name conflict khi tạo project mới. Khi offline, dùng index đã cache cho tài khoản đó nếu có.
 
 Khi mở Recent Projects:

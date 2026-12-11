@@ -9,9 +9,9 @@ import { canonicalNodeMessages, nodeMessagesSchema } from '@domain/workflow/node
 import type { WorkflowCommand } from '@domain/workflow/workflow-command.types';
 import { validateObjectValue } from '@domain/schema/object-value-schema';
 import {
-  FIND_ELEMENT_TYPE,
+  FIND_ITEM_TYPE,
   validateFindConfiguration,
-} from '@domain/android-inspector/find-element-config';
+} from '@domain/android-inspector/find-item-config';
 import { defaultNodeValuesFor, findNodeDefinition } from '@domain/workflow/node-catalog';
 import {
   bindingInputsFor,
@@ -258,11 +258,11 @@ export function applyWorkflowCommand(
           )
         : false;
       if (
-        definition.type === FIND_ELEMENT_TYPE
+        definition.type === FIND_ITEM_TYPE
           ? validateFindConfiguration(
               command.payload.config,
               command.payload.bindings,
-              definition.findElement,
+              definition.findItem,
             ).length > 0
           : hasUnknownConfig ||
             (definition.configSchema &&

@@ -36,7 +36,7 @@ const target = workflow.nodes.find((node) => node.type === tap.type)!;
 const kinds = ['LITERAL', 'WORKFLOW_INPUT', 'NODE_OUTPUT', 'FLOW_VARIABLE', 'GLOBAL_VARIABLE'];
 
 describe('T27 catalog and exact scalar compatibility', () => {
-  it('loads a mixed Backend catalog with Find Element and preserves all Tap sources', () => {
+  it('loads a mixed Backend catalog with Find Item and preserves all Tap sources', () => {
     const selectorOperand = {
       bindingKeyFrom: [
         'config.container.steps[].predicates[].inputKey',
@@ -54,9 +54,9 @@ describe('T27 catalog and exact scalar compatibility', () => {
     }));
     const findNode = {
       ...wireNodes[0],
-      type: 'android.find_element',
-      name: 'Find Element',
-      runtimeHandler: 'android.find_element',
+      type: 'android.find_item',
+      name: 'Find Item',
+      runtimeHandler: 'android.find_item',
       minimumRuntimeVersion: '0.4.0',
       configSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
       inputSchema: {

@@ -45,8 +45,8 @@ import { addWorkflowInputField, type WorkflowInputField } from '@domain/workflow
 import type { WorkflowCommand } from '@domain/workflow/workflow-commands';
 import { validateBindingReferences, type WorkflowIssue } from '@domain/workflow/workflow-validator';
 import type { JsonValue } from '@shared/types/json-value';
-import { FIND_ELEMENT_TYPE } from '@domain/android-inspector/find-element-config';
-import { FindElementConfiguration } from './FindElementConfiguration';
+import { FIND_ITEM_TYPE } from '@domain/android-inspector/find-item-config';
+import { FindItemConfiguration } from './FindItemConfiguration';
 import { nodeMessageBytes } from '@domain/workflow/node-messages';
 import { Button } from '@presentation/components/ui/button';
 import { InfoTooltip } from '@presentation/components/ui/info-tooltip';
@@ -165,7 +165,7 @@ function ConfiguredInspector(props: {
   const draftWorkflowInputSchema = dirty ? pendingWorkflowInputSchema : workflowInputSchema;
   const draftIssues = useMemo(() => {
     const result = validateNodeConfigurationDraft(draft, definition);
-    if (definition.targeting || definition.type === FIND_ELEMENT_TYPE) {
+    if (definition.targeting || definition.type === FIND_ITEM_TYPE) {
       const prospectiveNode = { ...node, config: draft.config, bindings: draft.bindings };
       const prospectiveWorkflow = {
         ...workflow,
@@ -338,7 +338,7 @@ function ConfiguredInspector(props: {
       .filter((entry) => entry.storage === storage && entry.field === field)
       .map((entry) => entry.message);
   const nodeCommittedIssues = committedIssues.filter((entry) => entry.nodeId === node.id);
-  const findNode = definition.type === FIND_ELEMENT_TYPE;
+  const findNode = definition.type === FIND_ITEM_TYPE;
   const configFields =
     !findNode && definition.configSchema
       ? Object.entries(definition.configSchema.properties).filter(
@@ -480,7 +480,7 @@ function ConfiguredInspector(props: {
           ) : null}
 
           {findNode && (
-            <FindElementConfiguration
+            <FindItemConfiguration
               draft={draft}
               definition={definition}
               workflow={workflow}

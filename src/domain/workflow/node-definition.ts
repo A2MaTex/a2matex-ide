@@ -1,5 +1,5 @@
 import type { JsonValue } from '@shared/types/json-value';
-import type { FindElementDefinition } from '@domain/android-inspector/find-element-config';
+import type { FindItemDefinition } from '@domain/android-inspector/find-item-config';
 import {
   emptyObjectValueSchema,
   type FieldValueSchema,
@@ -109,7 +109,7 @@ export interface NodeDefinition {
   bindingInputs?: Record<string, BindingInputDefinition>;
   outputSchema?: ObjectValueSchema;
   configSchema?: ObjectValueSchema;
-  findElement?: FindElementDefinition;
+  findItem?: FindItemDefinition;
   targeting?: {
     bindingKinds?: BindingInputDefinition['bindingKinds'];
     modes: Array<{ mode: string; bindingSchema: ObjectValueSchema }>;

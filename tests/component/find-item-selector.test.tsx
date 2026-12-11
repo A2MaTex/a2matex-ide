@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import fixtures from '../fixtures/find-element-matcher.json';
+import fixtures from '../fixtures/find-item-matcher.json';
 import { parseUiHierarchy } from '@electron/main/services/android-inspector/ui-hierarchy-parser';
 import { CoordinatePickerDialog } from '@presentation/features/android-inspector/CoordinatePicker';
 import { useAndroidCaptureStore } from '@presentation/features/android-inspector/android-capture-store';
@@ -41,16 +41,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-function picker() {
+function picker(container = true) {
   const onApplySelector = vi.fn();
   const onClose = vi.fn();
   const ui = render(
     <CoordinatePickerDialog
-      nodeLabel="Find Element"
+      nodeLabel="Find Item"
       spec={{ unit: 'px', slots: [] }}
       initial={{}}
       bindingInputs={{}}
-      selector={{ field: 'containerResourceId', container: true }}
+      selector={{ field: container ? 'containerResourceId' : 'selector_id', container }}
       onApply={vi.fn()}
       onApplySelector={onApplySelector}
       onClose={onClose}
@@ -82,6 +82,41 @@ function chooseContainer() {
 }
 
 describe('T30 shared Find container picker', () => {
+  it('warns about leaf containers without blocking empty lists or ordinary resource-ID selection', () => {
+    const xml = fixtures.cases[0].xml.replace(
+      'text="Phiếu A"',
+      'resource-id="labelShopUserName" text="BOOKMEDI"',
+    );
+    act(() =>
+      useAndroidCaptureStore.setState({
+        snapshot: { ...snapshot, snapshotId: 'leaf', ...parseUiHierarchy(xml) },
+      }),
+    );
+    const ui = picker();
+    clickScreen();
+    expect(screen.getByRole('status').textContent).toContain('no child elements');
+    expect(screen.getByRole('status').textContent).toContain('Read Text');
+    expect(screen.getByRole('button', { name: 'Use this container' })).toHaveProperty(
+      'disabled',
+      false,
+    );
+    chooseContainer();
+    expect(screen.queryByRole('status')).toBeNull();
+    fireEvent.click(
+      within(screen.getByRole('listbox')).getByRole('option', { name: /labelShopUserName/ }),
+    );
+    expect(screen.getByRole('status')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Use this container' }));
+    expect(ui.onApplySelector).toHaveBeenCalledWith('labelShopUserName', expect.anything());
+    ui.unmount();
+    picker(false);
+    clickScreen();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Use this resource ID' })).toHaveProperty(
+      'disabled',
+      false,
+    );
+  });
   it('reuses crosshair, point marker, area selection, candidates and metadata then returns only the container ID', () => {
     const ui = picker();
     expect(screen.getByRole('button', { name: 'Use this container' })).toHaveProperty(

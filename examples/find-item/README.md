@@ -1,7 +1,7 @@
-# Find Element example — Runtime 0.4.0
+# Find Item example — Runtime 0.4.0
 
 ```text
-Start → Find Element → Tap → Long Press → End
+Start → Find Item → Tap → Long Press → End
 ```
 
 This editable graph demonstrates binding Find's `x`/`y` outputs to both actions.
@@ -9,7 +9,7 @@ For a real app use the appropriate action; do not reuse coordinates after a Tap
 navigates or moves the screen. Find searches but never taps by itself.
 
 1. Refresh the published Backend catalog and use the matching Runtime build.
-2. In Find Element choose **Pick on device**, click inside the list, select its
+2. In Find Item choose **Pick on device**, click inside the list, select its
    container from **Elements at this point**, then **Use this container**.
    The usual picker shows crosshair, point marker, highlights and metadata.
    Both `com.example:id/list` and unqualified IDs such as `homeLazyColumn` work.
@@ -21,9 +21,9 @@ navigates or moves the screen. Find searches but never taps by itself.
    Set scrolls to 0 to inspect only the current view. No custom gesture area.
 5. **Save** commits the pending config, bindings and newly created workflow inputs.
    **Discard** restores saved values. Old structured Find nodes require explicit
-   **Reconfigure Find Element**; opening them does not rewrite stored data.
+   **Reconfigure Find Item**; opening them does not rewrite stored data.
 6. Connect success to Tap or Long Press, choose **Absolute Pixels**, then choose
-   **Node output → Find Element → x/y** for X/Y. Re-find after any screen movement.
+   **Node output → Find Item → x/y** for X/Y. Re-find after any screen movement.
 
 `compile-workflow.json` is the complete JSON body for authenticated
 `POST /api/v1/workflow-compilation`. Replace the example container ID. Compile,

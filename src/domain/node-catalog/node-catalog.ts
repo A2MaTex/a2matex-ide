@@ -201,7 +201,7 @@ export const nodeCatalogSnapshotSchema = z
     scope: nodeCatalogScopeSchema,
     catalogHash: z.string().regex(/^[0-9a-f]{64}$/),
     fetchedAt: z.string().min(1),
-    status: z.enum(['fresh', 'cached-offline', 'cached-refresh-failed']),
+    status: z.enum(['fresh', 'cached', 'cached-offline', 'cached-refresh-failed']),
     nodes: z.array(catalogNodeDefinitionSchema).max(500),
   })
   .strict();

@@ -4,7 +4,7 @@ import {
   FIND_SEARCH_DEFAULTS,
   initializeFindConfig,
   newFindConfig,
-} from '@domain/android-inspector/find-element-config';
+} from '@domain/android-inspector/find-item-config';
 import type {
   NodeConfigurationDraft,
   NodeConfigurationIssue,
@@ -63,7 +63,7 @@ function numericValue(text: string): JsonValue {
   return /^\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : text;
 }
 
-export function FindElementConfiguration({
+export function FindItemConfiguration({
   draft,
   definition,
   workflow,
@@ -85,11 +85,11 @@ export function FindElementConfiguration({
   onChange(draft: NodeConfigurationDraft, schema: JsonValue): void;
 }) {
   const id = useId();
-  if (!definition.findElement)
+  if (!definition.findItem)
     return (
       <p role="alert" className="text-xs text-destructive">
-        Find Element catalog configuration is unsupported. Refresh the node catalog or update
-        Studio. Existing data is preserved.
+        Find Item catalog configuration is unsupported. Refresh the node catalog or update Studio.
+        Existing data is preserved.
       </p>
     );
   const oldShape =
@@ -122,7 +122,7 @@ export function FindElementConfiguration({
             );
           }}
         >
-          Reconfigure Find Element
+          Reconfigure Find Item
         </Button>
       </div>
     );
@@ -154,7 +154,7 @@ export function FindElementConfiguration({
   };
   const bindings = bindingInputsFor(definition, draft.config);
   return (
-    <fieldset disabled={disabled} className="space-y-4" aria-label="Find Element configuration">
+    <fieldset disabled={disabled} className="space-y-4" aria-label="Find Item configuration">
       {incomplete && (
         <Button
           size="sm"
@@ -316,14 +316,55 @@ export function FindElementConfiguration({
           })}
         </div>
       </details>
-      <div className="flex items-center gap-1 text-xs font-medium">
-        Outputs
-        <InfoTooltip label="Find Element outputs">
-          Find does not tap. Connect success to Tap or Long Press, choose Absolute Pixels and bind
-          X/Y to this node's x/y outputs. Text and contentDescription are raw values and may be
-          empty. Re-find after the screen moves; coordinates are not a durable element handle.
-        </InfoTooltip>
-      </div>
+      <section className="space-y-2" aria-label="Find Item outputs">
+        <div className="flex items-center gap-1 text-xs font-medium">
+          Outputs
+          <InfoTooltip label="Find Item outputs">
+            Find Item does not tap. Connect success to Tap or Long Press, choose Absolute Pixels and
+            bind X to this node's x output and Y to its y output. Text and contentDescription are
+            raw values and may be empty. Re-find after the screen moves; coordinates are not a
+            durable element handle.
+          </InfoTooltip>
+        </div>
+        <table className="w-full text-left text-[11px]" aria-label="Find Item output fields">
+          <thead className="sr-only">
+            <tr>
+              <th>Outputs</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            <tr>
+              <th scope="row" className="py-2 pr-3 font-normal">
+                <code>x</code>, <code>y</code>
+              </th>
+              <td className="py-2 text-muted-foreground">
+                Center point · integer pixels for Tap / Long Press
+              </td>
+            </tr>
+            <tr>
+              <th scope="row" className="py-2 pr-3 font-normal">
+                <code>left</code>, <code>top</code>, <code>right</code>, <code>bottom</code>
+              </th>
+              <td className="py-2 text-muted-foreground">Visible bounds · integer pixels</td>
+            </tr>
+            <tr>
+              <th scope="row" className="py-2 pr-3 font-normal">
+                <code>text</code>
+              </th>
+              <td className="py-2 text-muted-foreground">Element text · string, may be empty</td>
+            </tr>
+            <tr>
+              <th scope="row" className="py-2 pr-3 font-normal">
+                <code>contentDescription</code>
+              </th>
+              <td className="py-2 text-muted-foreground">
+                Accessibility description · string, may be empty
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
     </fieldset>
   );
 }

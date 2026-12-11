@@ -48,6 +48,7 @@ export interface AuthClient {
 }
 
 export interface MainAuthSession extends AuthClient {
+  getLocalAccount(server: string): Promise<string | null>;
   getValidAccessToken(): Promise<string | null>;
   refreshAccessToken(): Promise<string | null>;
   invalidateSession(): Promise<void>;

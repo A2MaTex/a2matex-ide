@@ -196,6 +196,13 @@ export class AuthSessionService implements MainAuthSession {
     return this.refreshAccessToken();
   }
 
+  // Resolve the saved identity without rotating tokens or activating a session.
+  async getLocalAccount(server: string): Promise<string | null> {
+    const credential = this.refreshCredential ?? (await this.vault.read());
+    if (this.serverScope !== server || credential?.scope.server !== server) return null;
+    return credential.scope.account;
+  }
+
   refreshAccessToken(): Promise<string | null> {
     if (this.refreshPromise) return this.refreshPromise;
 

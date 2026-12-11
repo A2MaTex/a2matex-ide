@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import fixture from '../fixtures/find-element-workflow.json';
+import fixture from '../fixtures/find-item-workflow.json';
 import { parseNodeCatalogResponse } from '@electron/main/api/node-catalog.api';
 import { toWorkflowNodeCatalog } from '@application/node-catalog/to-workflow-node-catalog';
 import { workflowDocumentSchema } from '@domain/project/workflow-document-schema';
@@ -41,7 +41,7 @@ const catalog = toWorkflowNodeCatalog(
   }).nodes,
 );
 const workflow = workflowDocumentSchema.parse(fixture.editorGraph);
-const node = workflow.nodes.find((n) => n.type === 'android.find_element')!;
+const node = workflow.nodes.find((n) => n.type === 'android.find_item')!;
 const captureState = useAndroidCaptureStore.getState();
 beforeEach(() => {
   useAndroidCaptureStore.setState({
@@ -95,6 +95,27 @@ describe('T31 simple Find authoring', () => {
     }
     expect(screen.queryByText('Custom gesture area')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Build selector' })).toBeNull();
+    const outputs = screen.getByRole('table', { name: 'Find Item output fields' });
+    for (const field of [
+      'x',
+      'y',
+      'left',
+      'top',
+      'right',
+      'bottom',
+      'text',
+      'contentDescription',
+    ]) {
+      expect(within(outputs).getByText(field, { selector: 'code' })).toBeTruthy();
+    }
+    expect(within(outputs).getByText(/Center point.*Tap \/ Long Press/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Find Item outputs help' }));
+    expect(screen.getByRole('tooltip').textContent).toContain('choose Absolute Pixels');
+    expect(screen.getByRole('tooltip').textContent).toContain(
+      "X to this node's x output and Y to its y output",
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
     selectSource(screen.getByLabelText('Keyword value source'), 'GLOBAL_VARIABLE');
     fireEvent.change(screen.getByLabelText('keyword variable name'), {
       target: { value: 'desiredTitle' },
@@ -138,7 +159,7 @@ describe('T31 simple Find authoring', () => {
   it('uses the shared picker and closes it without changing the binding on Cancel or revision change', () => {
     const ui = inspector();
     fireEvent.click(screen.getByRole('button', { name: 'Re-pick' }));
-    expect(screen.getByRole('dialog', { name: 'Pick container · Find Element' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Pick container · Find Item' })).toBeTruthy();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     expect(ui.props.execute).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
@@ -190,11 +211,11 @@ describe('T31 simple Find authoring', () => {
     };
     const ui = inspector({ node: old });
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
-    fireEvent.click(screen.getByRole('button', { name: 'Reconfigure Find Element' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reconfigure Find Item' }));
     expect(screen.getByLabelText('Match')).toHaveProperty('value', 'CONTAINS');
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-    expect(screen.getByRole('button', { name: 'Reconfigure Find Element' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reconfigure Find Item' })).toBeTruthy();
     expect(ui.props.node!.bindings).toEqual(old.bindings);
     expect(ui.props.execute).not.toHaveBeenCalled();
   });

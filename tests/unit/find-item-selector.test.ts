@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import fixtures from '../fixtures/find-element-matcher.json';
+import fixtures from '../fixtures/find-item-matcher.json';
 import { parseUiHierarchy } from '@electron/main/services/android-inspector/ui-hierarchy-parser';
-import { matchFindKeyword } from '@domain/android-inspector/find-element-matcher';
+import { matchFindItem } from '@domain/android-inspector/find-item-matcher';
 import { SELECTOR_HIERARCHY_MAX_BYTES } from '@domain/android-inspector/android-inspector';
 import { DefaultAndroidInspectorService } from '@electron/main/services/android-inspector/android-inspector-service';
 import type { AdbClient } from '@electron/main/adapters/android/adb-client';
@@ -12,14 +12,14 @@ describe('T30 simple keyword Runtime parity and capture reuse', () => {
   it('uses the exact Runtime fixture', () => {
     expect(
       createHash('sha256')
-        .update(readFileSync('tests/fixtures/find-element-matcher.json'))
+        .update(readFileSync('tests/fixtures/find-item-matcher.json'))
         .digest('hex'),
-    ).toBe('4790efd33f96ecde5174034e5b175dbc5658e32880f6526ef93409277994783a');
+    ).toBe('d8e73890e8fc3358c133d3df959b8a4ac3bb75ed968eea1692dd347727c7631b');
   });
   it.each(fixtures.cases)('$id', (vector) => {
     const parsed = parseUiHierarchy(vector.xml);
     expect(parsed.selectorHierarchy).toBeDefined();
-    const got = matchFindKeyword(
+    const got = matchFindItem(
       vector.match,
       vector.inputs,
       parsed.selectorHierarchy!,
@@ -66,7 +66,7 @@ describe('T30 simple keyword Runtime parity and capture reuse', () => {
       enabled: false,
     });
     expect(parsed.nodes.at(-1)).toMatchObject({ text: 'Tiếng Việt 🐱', enabled: false });
-    const out = matchFindKeyword(
+    const out = matchFindItem(
       'EQ',
       { containerResourceId: '  homeLazyColumn  ', keyword: '  Tiếng Việt 🐱  ' },
       parsed.selectorHierarchy!,
@@ -82,17 +82,33 @@ describe('T30 simple keyword Runtime parity and capture reuse', () => {
       '<!DOCTYPE hierarchy><hierarchy/>',
     ])
       expect(() => parseUiHierarchy(xml)).toThrow();
-    for (const attributes of [
-      'enabled="yes"',
-      'bounds="[0,0][2147483648,5]"',
-      'bounds="[5,0][1,5]"',
-    ]) {
+    for (const attributes of ['enabled="yes"']) {
       const parsed = parseUiHierarchy(
         `<hierarchy><node ${attributes}><node bounds="[1,1][5,5]"/></node></hierarchy>`,
       );
       expect(parsed.selectorHierarchy).toBeUndefined();
       expect(parsed.nodes.length).toBeGreaterThan(0);
       expect(parsed.warnings.join(' ')).toContain('preview unavailable');
+    }
+    for (const bounds of ['[0,0][2147483648,5]', '[5,0][1,5]', 'invalid']) {
+      const parsed = parseUiHierarchy(
+        `<hierarchy><node resource-id="list" text="Keep metadata" bounds="${bounds}"><node bounds="[1,1][5,5]"/></node></hierarchy>`,
+      );
+      expect(parsed.selectorHierarchy?.nodes[1]).toMatchObject({
+        resourceId: 'list',
+        text: 'Keep metadata',
+        invalidBounds: true,
+      });
+      expect(parsed.nodes).toHaveLength(0);
+      expect(parsed.warnings.join(' ')).not.toContain('preview unavailable');
+      expect(
+        matchFindItem(
+          'EQ',
+          { containerResourceId: 'list', keyword: 'Goal' },
+          parsed.selectorHierarchy!,
+          { width: 100, height: 200 },
+        ).error,
+      ).toEqual({ code: 'COMMAND_FAILED', reason: 'container_bounds_invalid' });
     }
     expect(
       parseUiHierarchy('<hierarchy>unexpected<node/></hierarchy>').selectorHierarchy,
@@ -138,7 +154,7 @@ describe('T30 bounded keyword traversal', () => {
       '</node></hierarchy>';
     const parsed = parseUiHierarchy(xml);
     expect(
-      matchFindKeyword(
+      matchFindItem(
         'EQ',
         { containerResourceId: 'list', keyword: 'Goal' },
         parsed.selectorHierarchy!,

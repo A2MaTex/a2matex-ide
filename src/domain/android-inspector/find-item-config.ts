@@ -9,7 +9,7 @@ import {
   type ObjectValueSchema,
 } from '@domain/schema/object-value-schema';
 
-export const FIND_ELEMENT_TYPE = 'android.find_element';
+export const FIND_ITEM_TYPE = 'android.find_item';
 export const FIND_BINDING_KINDS = [
   'LITERAL',
   'WORKFLOW_INPUT',
@@ -39,17 +39,15 @@ export const findConfigSchema = z.strictObject({
   match: z.enum(['EQ', 'CONTAINS']),
   search: findSearchSchema,
 });
-export interface FindElementDefinition {
+export interface FindItemDefinition {
   searchSchema: ObjectValueSchema;
 }
 
 /** Recognize the published static inputs; do not interpret the retired query descriptor. */
-export function findElementDefinition(
-  node: CatalogNodeDefinition,
-): FindElementDefinition | undefined {
+export function findItemDefinition(node: CatalogNodeDefinition): FindItemDefinition | undefined {
   if (
-    node.type !== FIND_ELEMENT_TYPE ||
-    node.runtimeHandler !== FIND_ELEMENT_TYPE ||
+    node.type !== FIND_ITEM_TYPE ||
+    node.runtimeHandler !== FIND_ITEM_TYPE ||
     Object.keys(node.inputSchema.properties).length !== FIND_INPUT_FIELDS.length ||
     FIND_INPUT_FIELDS.some(
       (key) =>
@@ -110,7 +108,7 @@ export interface FindConfigIssue {
 export function validateFindConfiguration(
   config: Readonly<Record<string, JsonValue>>,
   bindings: Readonly<Record<string, WorkflowBinding>>,
-  definition?: FindElementDefinition,
+  definition?: FindItemDefinition,
 ): FindConfigIssue[] {
   if (!definition)
     return [
@@ -119,7 +117,7 @@ export function validateFindConfiguration(
         storage: 'config',
         code: 'invalid',
         message:
-          'Find Element catalog configuration is unsupported. Refresh the node catalog or update Studio.',
+          'Find Item catalog configuration is unsupported. Refresh the node catalog or update Studio.',
       },
     ];
   const parsed = findConfigSchema.safeParse(config);

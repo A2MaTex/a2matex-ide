@@ -50,6 +50,7 @@ export interface SelectorHierarchyNode {
   parent: number;
   subtreeEnd: number;
   bounds?: InspectorBounds;
+  invalidBounds?: boolean;
   visible: boolean;
   resourceId: string;
   text: string;

@@ -20,6 +20,8 @@ interface NodePaletteProps {
   catalog: readonly NodeDefinition[];
   status: 'loading' | 'ready' | 'error';
   error: string | null;
+  warning?: string | null;
+  refreshing?: boolean;
   startNodeExists: boolean;
   onRetry(): void;
   onAdd(definition: NodeDefinition): void;
@@ -50,6 +52,8 @@ export function NodePalette({
   catalog,
   status,
   error,
+  warning = null,
+  refreshing = false,
   startNodeExists,
   onRetry,
   onAdd,
@@ -174,6 +178,24 @@ export function NodePalette({
           </div>
 
           <div className="mt-2 space-y-1">
+            {status === 'ready' && (warning || refreshing) ? (
+              <div
+                role="status"
+                className="flex items-center justify-between gap-2 px-2 py-1 text-[10px] text-muted-foreground"
+              >
+                <span>{refreshing ? 'Syncing node catalog…' : warning}</span>
+                {!refreshing ? (
+                  <button
+                    type="button"
+                    onClick={onRetry}
+                    className="shrink-0 underline"
+                    aria-label="Refresh node catalog"
+                  >
+                    Refresh
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             {status === 'loading' ? (
               <p className="px-2 py-4 text-center text-[10px] text-muted-foreground">
                 Loading node catalog…

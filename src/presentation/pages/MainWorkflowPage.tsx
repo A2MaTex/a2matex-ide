@@ -1,4 +1,8 @@
 import {
+  useNodeCatalogStore,
+  useNodeCatalogStoreApi,
+} from '@presentation/features/node-catalog/use-node-catalog-store';
+import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -29,9 +33,7 @@ import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ReactFlowProvider } from '@xyflow/react';
 
-import { toWorkflowNodeCatalog } from '@application/node-catalog/to-workflow-node-catalog';
 import type { RuntimeStartDeviceInput, RuntimeStatus } from '@application/runtime/runtime.types';
-import { DEFAULT_NODE_CATALOG_RUNTIME_VERSION } from '@domain/node-catalog/node-catalog';
 import type { NodeDefinition } from '@domain/workflow/node-definition';
 import type { WorkflowCommand } from '@domain/workflow/workflow-commands';
 import { validateWorkflow } from '@domain/workflow/workflow-validator';
@@ -152,11 +154,14 @@ export function MainWorkflowPage() {
   const [nodePaletteExpanded, setNodePaletteExpanded] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [bottomCollapsed, setBottomCollapsed] = useState(true);
-  const [nodeCatalog, setNodeCatalog] = useState<NodeDefinition[]>([]);
-  const [nodeCatalogStatus, setNodeCatalogStatus] = useState<'loading' | 'ready' | 'error'>(
-    'loading',
-  );
-  const [nodeCatalogError, setNodeCatalogError] = useState<string | null>(null);
+  const catalogStore = useNodeCatalogStoreApi();
+  const nodeCatalog = useNodeCatalogStore((state) => state.catalog);
+  const nodeCatalogStatus = useNodeCatalogStore((state) => state.status);
+  const nodeCatalogError = useNodeCatalogStore((state) => state.error);
+  const nodeCatalogWarning = useNodeCatalogStore((state) => state.warning);
+  const nodeCatalogRefreshing = useNodeCatalogStore((state) => state.refreshing);
+  const loadCatalog = useNodeCatalogStore((state) => state.load);
+  const refreshCatalog = useNodeCatalogStore((state) => state.refresh);
   const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus>({ state: 'STOPPED' });
   const [runtimeOperationError, setRuntimeOperationError] = useState<string | null>(null);
   const [testRunDialogOpen, setTestRunDialogOpen] = useState(false);
@@ -225,50 +230,31 @@ export function MainWorkflowPage() {
     }
   }, [open, projectId, session, status]);
 
-  const loadNodeCatalog = useCallback(async (refresh = false) => {
-    await Promise.resolve();
-    setNodeCatalogStatus('loading');
-    setNodeCatalog([]);
-    setNodeCatalogError(null);
-    if (!window.studioHost) {
-      const message = 'Node catalog is only available in the desktop app.';
-      setNodeCatalogStatus('error');
-      setNodeCatalogError(message);
-      if (refresh) toast.error('Catalog refresh failed', { description: message });
-      return;
-    }
-
-    try {
-      const result = refresh
-        ? await window.studioHost.catalog.refresh(DEFAULT_NODE_CATALOG_RUNTIME_VERSION)
-        : await window.studioHost.catalog.load(DEFAULT_NODE_CATALOG_RUNTIME_VERSION);
-      if (!result.ok) {
-        setNodeCatalogStatus('error');
-        setNodeCatalogError(result.error.message);
-        if (refresh) toast.error('Catalog refresh failed', { description: result.error.message });
+  const loadNodeCatalog = useCallback(
+    async (refresh = false) => {
+      if (!refresh) {
+        await loadCatalog();
         return;
       }
-
-      setNodeCatalog(toWorkflowNodeCatalog(result.value.nodes));
-      setNodeCatalogStatus('ready');
-      if (refresh) toast.success('Node catalog refreshed');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to load node catalog.';
-      const needsDesktopRestart = message.includes('No handler registered');
-      setNodeCatalogStatus('error');
-      setNodeCatalogError(
-        needsDesktopRestart
-          ? 'The desktop process is out of date. Restart the desktop app, then retry.'
-          : message,
-      );
-      if (refresh) toast.error('Catalog refresh failed', { description: message });
-    }
-  }, []);
+      if (await refreshCatalog()) toast.success('Node catalog refreshed');
+      else
+        toast.warning('Catalog refresh incomplete', {
+          description:
+            catalogStore.getState().warning ??
+            catalogStore.getState().error ??
+            'Unable to refresh the node catalog.',
+        });
+    },
+    [catalogStore, loadCatalog, refreshCatalog],
+  );
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void loadNodeCatalog(), 0);
+    const timer = window.setTimeout(() => {
+      if (catalogStore.getState().snapshot) void loadCatalog();
+      else void refreshCatalog();
+    }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadNodeCatalog]);
+  }, [catalogStore, loadCatalog, refreshCatalog]);
 
   useEffect(() => {
     if (!window.studioHost) return;
@@ -326,9 +312,16 @@ export function MainWorkflowPage() {
   }, [testRun.unresolved, bottomPanelRef]);
 
   useEffect(() => {
-    if (nodeCatalogStatus !== 'ready' || !activeProjectLocalId) return;
+    if (nodeCatalogStatus !== 'ready' || !activeProjectLocalId || pendingNodeConfigurationId)
+      return;
     migrateCatalogGraph(nodeCatalog);
-  }, [activeProjectLocalId, migrateCatalogGraph, nodeCatalog, nodeCatalogStatus]);
+  }, [
+    activeProjectLocalId,
+    migrateCatalogGraph,
+    nodeCatalog,
+    nodeCatalogStatus,
+    pendingNodeConfigurationId,
+  ]);
 
   const document = session?.snapshot.document;
   const workflowPath =
@@ -1120,6 +1113,8 @@ export function MainWorkflowPage() {
                       catalog={nodeCatalog}
                       status={nodeCatalogStatus}
                       error={nodeCatalogError}
+                      warning={nodeCatalogWarning}
+                      refreshing={nodeCatalogRefreshing}
                       startNodeExists={startNodeCount > 0}
                       onRetry={() => void loadNodeCatalog(true)}
                       onAdd={addFromPalette}

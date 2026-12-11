@@ -39,6 +39,10 @@ class E2EAuthClient implements MainAuthClient {
     return Promise.resolve(this.session);
   }
 
+  getLocalAccount(): Promise<string | null> {
+    return Promise.resolve(this.session.status === 'authenticated' ? this.session.account : null);
+  }
+
   login(): Promise<SessionState> {
     this.session = {
       status: 'authenticated',

@@ -136,7 +136,7 @@ export function selectorTargetSpec(
   nodeType?: string,
 ): SelectorTargetSpec | null {
   const query = nodeType === 'android.read_text' || nodeType === 'android.check_element';
-  if (nodeType === 'android.find_element' && bindingInputs.containerResourceId)
+  if (nodeType === 'android.find_item' && bindingInputs.containerResourceId)
     return { field: 'containerResourceId', container: true };
   if (!query && targetMode !== 'SELECTOR_ID') return null;
   const field = query

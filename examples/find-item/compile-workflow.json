@@ -16,7 +16,7 @@
       },
       {
         "id": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
-        "type": "android.find_element",
+        "type": "android.find_item",
         "config": {
           "match": "CONTAINS",
           "search": {

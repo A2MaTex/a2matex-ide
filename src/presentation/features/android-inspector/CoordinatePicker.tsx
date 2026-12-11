@@ -40,7 +40,7 @@ import {
   snapshotImageUrl,
   useAndroidCaptureStore,
 } from '@presentation/features/android-inspector/android-capture-store';
-import { selectorHierarchyClips } from '@domain/android-inspector/find-element-matcher';
+import { selectorHierarchyClips } from '@domain/android-inspector/find-item-matcher';
 import { ElementInspector } from '@presentation/features/android-inspector/ElementInspector';
 import { shortClassName } from '@presentation/features/android-inspector/inspector-format';
 
@@ -389,6 +389,13 @@ export function CoordinatePickerDialog({
   }, [capture, loadDevices]);
 
   const containerMode = Boolean(selector?.container);
+  const containerHasNoChildren = useMemo(() => {
+    if (!containerMode || !chosen || !snapshot) return false;
+    const rich = snapshot.selectorHierarchy;
+    const index = rich?.nodes.findIndex((node) => node.nodeId === chosen.nodeId) ?? -1;
+    if (rich && index >= 0) return rich.nodes[index].subtreeEnd === index + 1;
+    return !snapshot.nodes.some((node) => node.parentId === chosen.nodeId);
+  }, [containerMode, chosen, snapshot]);
   const duplicateContainer = useMemo(() => {
     const id =
       selectionCurrent && picked
@@ -680,6 +687,12 @@ export function CoordinatePickerDialog({
                               : chosen.resourceId
                                 ? 'This resource ID is not supported by the loaded catalog. Refresh the catalog.'
                                 : 'No resource ID for this targeting mode. Pick an element with a resource ID, or switch the node to coordinates.'}
+                        </p>
+                      ) : null}
+                      {selectorOk && containerHasNoChildren ? (
+                        <p role="status" className="mt-1.5 text-warning">
+                          This element currently has no child elements. Select the surrounding list
+                          to search inside it. To read this element’s text, use Read Text.
                         </p>
                       ) : null}
                       {packageTarget && !packageOk ? (

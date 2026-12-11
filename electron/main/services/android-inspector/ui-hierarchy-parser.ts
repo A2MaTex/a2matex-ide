@@ -18,7 +18,7 @@ function optionalAttribute(attributes: Record<string, string>, name: string) {
   return value ? value : undefined;
 }
 
-export function parseInspectorBounds(value: string | undefined): InspectorBounds | null {
+function parseHierarchyBounds(value: string | undefined): InspectorBounds | null {
   const match = value?.match(boundsPattern);
   if (!match) return null;
   const [, left, top, right, bottom] = match;
@@ -29,16 +29,20 @@ export function parseInspectorBounds(value: string | undefined): InspectorBounds
     bottom: Number(bottom),
   };
   if (
-    !Number.isInteger(bounds.left) ||
-    !Number.isInteger(bounds.top) ||
-    !Number.isInteger(bounds.right) ||
-    !Number.isInteger(bounds.bottom) ||
-    bounds.right <= bounds.left ||
-    bounds.bottom <= bounds.top
+    Object.values(bounds).some(
+      (v) => !Number.isInteger(v) || v < MIN_XML_EDGE || v > MAX_XML_EDGE,
+    ) ||
+    bounds.right < bounds.left ||
+    bounds.bottom < bounds.top
   ) {
     return null;
   }
   return bounds;
+}
+
+export function parseInspectorBounds(value: string | undefined): InspectorBounds | null {
+  const bounds = parseHierarchyBounds(value);
+  return bounds && bounds.left < bounds.right && bounds.top < bounds.bottom ? bounds : null;
 }
 
 export interface ParsedUiHierarchy {
@@ -81,12 +85,9 @@ function matchingNode(
     if (name !== 'visible') node[name] = value === 'true';
   }
   if (attributes.bounds !== undefined) {
-    const parts = attributes.bounds.match(boundsPattern)?.slice(1).map(Number);
-    if (!parts || parts.some((v) => !Number.isInteger(v) || v < MIN_XML_EDGE || v > MAX_XML_EDGE))
-      return null;
-    const [left, top, right, bottom] = parts;
-    if (left > right || top > bottom) return null;
-    node.bounds = { left, top, right, bottom };
+    const bounds = parseHierarchyBounds(attributes.bounds);
+    if (bounds) node.bounds = bounds;
+    else node.invalidBounds = true;
   }
   return node;
 }
@@ -111,6 +112,7 @@ export function parseUiHierarchy(
     selectorIndex?: number;
     depth: number;
     namespace: string;
+    invalidGeometry: boolean;
   }> = [];
   const hierarchy: SelectorHierarchy = {
     nodes: [
@@ -153,6 +155,7 @@ export function parseUiHierarchy(
     let selectorIndex: number | undefined;
     const depth = frame?.depth ?? 0;
     const namespace = tag.attributes.xmlns ?? frame?.namespace ?? '';
+    let invalidGeometry = frame?.invalidGeometry ?? false;
     if (namespace !== '') matchingAvailable = false;
     if (!frame) {
       if (seenRoot || tag.name !== 'hierarchy') matchingAvailable = false;
@@ -181,8 +184,14 @@ export function parseUiHierarchy(
           hierarchy.nodes.push(complete);
         }
       }
-      const bounds = parseInspectorBounds(tag.attributes.bounds);
-      if (!bounds) {
+      const bounds = parseHierarchyBounds(tag.attributes.bounds);
+      invalidGeometry ||= tag.attributes.bounds !== undefined && !bounds;
+      if (
+        !bounds ||
+        bounds.left >= bounds.right ||
+        bounds.top >= bounds.bottom ||
+        invalidGeometry
+      ) {
         skippedBounds += 1;
       } else {
         nodeId = `node-${index}`;
@@ -209,6 +218,7 @@ export function parseUiHierarchy(
       selectorIndex,
       depth: depth + (tag.name === 'node' ? 1 : 0),
       namespace,
+      invalidGeometry,
     });
   });
   parser.on('closetag', () => {
@@ -237,7 +247,9 @@ export function parseUiHierarchy(
     ...(matchingAvailable && seenRoot ? { selectorHierarchy: hierarchy } : {}),
     warnings: [
       ...(skippedBounds > 0
-        ? [`Ignored ${skippedBounds} hierarchy node(s) with invalid or empty bounds.`]
+        ? [
+            `Excluded ${skippedBounds} hierarchy node(s) with unusable screen coordinates from the picker.`,
+          ]
         : []),
       ...(!matchingAvailable
         ? ['List selector preview unavailable: hierarchy is incompatible with Runtime matching.']

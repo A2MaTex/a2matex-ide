@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import fixture from '../fixtures/find-element-workflow.json';
-import example from '../../examples/find-element/compile-workflow.json';
+import fixture from '../fixtures/find-item-workflow.json';
+import example from '../../examples/find-item/compile-workflow.json';
 import { parseNodeCatalogResponse } from '@electron/main/api/node-catalog.api';
 import { toWorkflowNodeCatalog } from '@application/node-catalog/to-workflow-node-catalog';
 import { toRuntimeEditorGraph } from '@application/runtime/to-runtime-editor-graph';
@@ -21,7 +21,7 @@ import {
   findConfigSchema,
   FIND_SEARCH_DEFAULTS,
   initializeFindConfig,
-} from '@domain/android-inspector/find-element-config';
+} from '@domain/android-inspector/find-item-config';
 import { nodeOutputOptions } from '@domain/workflow/binding-options';
 import { applyWorkflowCommand } from '@domain/workflow/workflow-commands';
 import { InMemoryProjectRepository } from '@infrastructure/persistence/in-memory-project-repository';
@@ -37,13 +37,13 @@ const parsedCatalog = parseNodeCatalogResponse({
 });
 const catalog = toWorkflowNodeCatalog(parsedCatalog.nodes);
 const graph = workflowDocumentSchema.parse(fixture.editorGraph);
-const find = graph.nodes.find((n) => n.type === 'android.find_element')!;
+const find = graph.nodes.find((n) => n.type === 'android.find_item')!;
 const definition = catalog.find((n) => n.type === find.type)!;
 
 describe('T31 contract and exact data', () => {
   it('recognizes the static Backend contract and keeps binding definitions isolated', () => {
     expect(example).toEqual({ editorGraph: fixture.editorGraph, inputSchema: fixture.inputSchema });
-    expect(definition.findElement).toBeDefined();
+    expect(definition.findItem).toBeDefined();
     const before = JSON.stringify(catalog);
     const inputs = bindingInputsFor(definition, find.config);
     expect(Object.keys(inputs)).toEqual(['containerResourceId', 'keyword']);
@@ -61,7 +61,7 @@ describe('T31 contract and exact data', () => {
     const malformed = structuredClone(parsedCatalog.nodes);
     delete malformed.find((n) => n.type === find.type)!.inputSchema.properties.keyword;
     const unsupported = toWorkflowNodeCatalog(malformed).find((n) => n.type === find.type)!;
-    expect(unsupported.findElement).toBeUndefined();
+    expect(unsupported.findItem).toBeUndefined();
     expect(
       validateNodeConfigurationDraft(
         createNodeConfigurationDraft(find, 0, unsupported),
@@ -202,8 +202,8 @@ describe('T31 composition and persistence', () => {
       ).x;
       expect(nodeOutputOptions(graph, action.id, input, catalog)).toEqual(
         expect.arrayContaining([
-          { nodeId: find.id, nodeLabel: 'Find Element', field: 'x' },
-          { nodeId: find.id, nodeLabel: 'Find Element', field: 'y' },
+          { nodeId: find.id, nodeLabel: 'Find Item', field: 'x' },
+          { nodeId: find.id, nodeLabel: 'Find Item', field: 'y' },
         ]),
       );
       const bypass = {

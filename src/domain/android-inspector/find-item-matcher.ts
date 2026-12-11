@@ -31,11 +31,22 @@ export function selectorHierarchyClips(
   view: SelectorHierarchy,
   display: { width: number; height: number },
 ): InspectorBounds[] | null {
+  const geometry = hierarchyGeometry(view, display);
+  if (!geometry) return null;
+  // Picker consumers must never use uncertain geometry as selectable coordinates.
+  return geometry.clips.map((bounds, i) => (geometry.uncertain[i] ? hidden : bounds));
+}
+
+function hierarchyGeometry(
+  view: SelectorHierarchy,
+  display: { width: number; height: number },
+): { clips: InspectorBounds[]; uncertain: boolean[] } | null {
   const nodes = view.nodes;
   if (!nodes.length || nodes[0].parent !== -1 || nodes[0].subtreeEnd !== nodes.length) return null;
   const clips: InspectorBounds[] = [
     { left: 0, top: 0, right: display.width, bottom: display.height },
   ];
+  const uncertain: boolean[] = [false];
   for (let i = 1; i < nodes.length; i++) {
     const n = nodes[i];
     if (
@@ -43,21 +54,27 @@ export function selectorHierarchyClips(
       n.parent >= i ||
       n.subtreeEnd <= i ||
       n.subtreeEnd > nodes[n.parent].subtreeEnd ||
-      nodes[n.parent].subtreeEnd <= i ||
-      (n.bounds && (n.bounds.left > n.bounds.right || n.bounds.top > n.bounds.bottom))
+      nodes[n.parent].subtreeEnd <= i
     )
       return null;
-    clips[i] = !n.visible
-      ? hidden
-      : n.bounds
-        ? intersectSelectorBounds(clips[n.parent], n.bounds)
-        : clips[n.parent];
+    if (!n.visible) {
+      clips[i] = hidden;
+      uncertain[i] = false;
+      continue;
+    }
+    const invalid = Boolean(
+      n.invalidBounds ||
+      (n.bounds && (n.bounds.left > n.bounds.right || n.bounds.top > n.bounds.bottom)),
+    );
+    uncertain[i] = uncertain[n.parent] || invalid;
+    clips[i] =
+      n.bounds && !invalid ? intersectSelectorBounds(clips[n.parent], n.bounds) : clips[n.parent];
   }
-  return clips;
+  return { clips, uncertain };
 }
 
 /** Runtime-parity simple keyword preview; no capture or device action. */
-export function matchFindKeyword(
+export function matchFindItem(
   operation: string,
   inputs: { containerResourceId: string; keyword: string },
   view: SelectorHierarchy,
@@ -80,13 +97,15 @@ export function matchFindKeyword(
     display.height <= 0
   )
     return fail('COMMAND_INPUT_UNSUPPORTED', 'display_invalid');
-  const clips = selectorHierarchyClips(view, display);
-  if (!clips) return fail('COMMAND_FAILED', 'snapshot_invalid');
+  const geometry = hierarchyGeometry(view, display);
+  if (!geometry) return fail('COMMAND_FAILED', 'snapshot_invalid');
+  const { clips, uncertain } = geometry;
   const nodes = view.nodes;
   let container = -1;
   for (let i = 1; i < nodes.length; i++) {
-    if (nodes[i].resourceId !== inputs.containerResourceId || !nodes[i].bounds || empty(clips[i]))
-      continue;
+    if (nodes[i].resourceId !== inputs.containerResourceId || empty(clips[i])) continue;
+    if (uncertain[i]) return fail('COMMAND_FAILED', 'container_bounds_invalid');
+    if (!nodes[i].bounds) continue;
     if (container >= 0) return fail('ELEMENT_AMBIGUOUS', 'container_ambiguous');
     container = i;
   }
@@ -99,8 +118,9 @@ export function matchFindKeyword(
     lastMatch = -1;
   for (let i = nodes[container].subtreeEnd - 1; i > container; i--) {
     const n = nodes[i];
-    if (!n.bounds || empty(clips[i]) || !(matches(n.text) || matches(n.contentDescription)))
-      continue;
+    if (empty(clips[i]) || !(matches(n.text) || matches(n.contentDescription))) continue;
+    if (uncertain[i]) return fail('COMMAND_FAILED', 'target_bounds_invalid');
+    if (!n.bounds) continue;
     if (!(lastMatch > i && lastMatch < n.subtreeEnd)) selected = i;
     lastMatch = i;
   }

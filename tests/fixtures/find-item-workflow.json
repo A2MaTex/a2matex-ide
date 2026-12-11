@@ -1,5 +1,5 @@
 {
-  "description": "Simple Find Element, then bind its integer x/y outputs to Tap and Long Press. Use either action on a stable screen.",
+  "description": "Simple Find Item, then bind its integer x/y outputs to Tap and Long Press. Use either action on a stable screen.",
   "catalog": [
     {
       "type": "flow.start",
@@ -327,11 +327,11 @@
       ]
     },
     {
-      "type": "android.find_element",
-      "name": "Find Element",
-      "description": "Find the first element matching text or content description inside a container, optionally scrolling.",
+      "type": "android.find_item",
+      "name": "Find Item",
+      "description": "Find an item by keyword within a selected area, scrolling if needed. Return its position for the next action.",
       "category": "ANDROID",
-      "runtimeHandler": "android.find_element",
+      "runtimeHandler": "android.find_item",
       "minimumRuntimeVersion": "0.4.0",
       "defaultTimeoutMs": 330000,
       "configSchema": {
@@ -518,7 +518,7 @@
       },
       {
         "id": "ecb2830e-27f2-43df-92cc-c24dd04ff676",
-        "type": "android.find_element",
+        "type": "android.find_item",
         "config": {
           "match": "CONTAINS",
           "search": {
