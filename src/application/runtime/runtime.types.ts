@@ -160,6 +160,13 @@ export interface RuntimeNodeAttemptPage {
   firstRetainedSequence: number | null;
 }
 
+export interface RuntimeHttpSummary {
+  remoteOutcome: 'NOT_SENT' | 'UNKNOWN' | 'RESPONSE_RECEIVED';
+  statusCode?: number;
+  httpOk?: boolean;
+  responseTruncated?: boolean;
+  uploadedBytes?: number;
+}
 export type RuntimeExecutionEvent =
   | {
       cursor: string;
@@ -200,6 +207,7 @@ export type RuntimeExecutionEvent =
         status: RuntimeNodeAttemptStatus;
         attemptNumber: number;
         output?: Record<string, JsonValue>;
+        httpSummary?: RuntimeHttpSummary;
         error?: RuntimeApiError;
       };
     }
@@ -217,6 +225,9 @@ export type RuntimeExecutionEvent =
 export type RuntimeObservationHealth = 'connecting' | 'live' | 'reconnecting' | 'stale' | 'error';
 
 export interface RuntimeLiveAttemptFact {
+  runGroupId?: string;
+  deviceExecutionId?: string;
+  httpSummary?: RuntimeHttpSummary;
   attemptNumber: number;
   nodeAttemptId: string;
   nodeId: string;

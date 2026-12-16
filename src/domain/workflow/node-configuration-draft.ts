@@ -1,3 +1,5 @@
+import { CALL_API_TYPE } from './call-api.constants';
+import { validateCallApiConfiguration } from './call-api';
 import {
   MAX_NODE_POST_DELAY_MS,
   type WorkflowBinding,
@@ -111,7 +113,7 @@ export function createNodeConfigurationDraft(
     inputSchema: structuredClone(inputSchema),
     bindingInputs,
     bindings:
-      definition?.type === FIND_ITEM_TYPE
+      definition?.type === FIND_ITEM_TYPE || definition?.type === CALL_API_TYPE
         ? bindings
         : withBindingDefaults(bindingInputs, bindings, Boolean(definition?.targeting)),
     errorPolicy: node.errorPolicy,
@@ -205,7 +207,19 @@ export function validateNodeConfigurationDraft(
       })),
     );
   }
-  if (definition.type === FIND_ITEM_TYPE) {
+  if (definition.callApi) {
+    issues.push(...validateCallApiConfiguration(draft.config, draft.bindings));
+    if (
+      draft.retryPolicy &&
+      ((draft.retryPolicy.maxAttempts ?? 1) !== 1 || (draft.retryPolicy.delayMs ?? 0) !== 0)
+    )
+      issues.push({
+        field: 'retryPolicy',
+        storage: 'execution',
+        code: 'invalid',
+        message: 'Call API permits one attempt with no retry delay. Reset this policy.',
+      });
+  } else if (definition.type === FIND_ITEM_TYPE) {
     issues.push(...validateFindConfiguration(draft.config, draft.bindings, definition.findItem));
   } else if (definition.configSchema) {
     const supported = new Set(Object.keys(definition.configSchema.properties));
@@ -231,7 +245,7 @@ export function validateNodeConfigurationDraft(
   }
 
   const inputs: Record<string, BindingInputDefinition> =
-    definition.type === FIND_ITEM_TYPE
+    definition.type === FIND_ITEM_TYPE || definition.callApi
       ? bindingInputsFor(definition, draft.config)
       : { ...draft.bindingInputs };
   if (definition.switch) {
@@ -392,7 +406,7 @@ export function configurationCommitPayload(
     nodeId: draft.nodeId,
     baseRevision: draft.baseRevision,
     config:
-      definition.type === FIND_ITEM_TYPE
+      definition.type === FIND_ITEM_TYPE || definition.callApi
         ? structuredClone(draft.config)
         : definition.configSchema
           ? {
@@ -401,7 +415,7 @@ export function configurationCommitPayload(
             }
           : structuredClone(draft.config),
     bindings:
-      definition.type === FIND_ITEM_TYPE
+      definition.type === FIND_ITEM_TYPE || definition.callApi
         ? structuredClone(draft.bindings)
         : withBindingDefaults(draft.bindingInputs, draft.bindings, Boolean(definition.targeting)),
     errorPolicy: draft.errorPolicy,

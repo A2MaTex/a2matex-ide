@@ -275,8 +275,36 @@ try {
   assert.ok(
     rejectedBypass.validation.errors.some((issue) => issue.code === 'NODE_VALUE_BINDING_INVALID'),
   );
+  const httpInfo = await client.runtimeInfo();
+  assert.ok(
+    httpInfo.supportedNodes.some(
+      (node) =>
+        node.type === 'network.http.request' && node.runtimeHandler === 'network.http.request',
+    ),
+    'Bundled Runtime must include the executable T38 handler',
+  );
+  const httpExamples = JSON.parse(
+    readFileSync(path.join(studioRoot, 'tests', 'fixtures', 'call-api-workflows.json'), 'utf8'),
+  );
+  for (const example of httpExamples) {
+    const result = await client.compile({
+      editorGraph: example.editorGraph,
+      inputSchema: example.inputSchema,
+    });
+    assert.equal(
+      result.validation.status,
+      'VALID',
+      `${example.name}: ${JSON.stringify(result.validation.errors)}`,
+    );
+    assert.equal(result.runtimeIr.minimumRuntimeVersion, '0.4.0');
+    assert.ok(result.runtimeIr.requiredCapabilities.includes('network.http.request'));
+    assert.ok(result.runtimeIr.networkRequirements.destinations.length > 0);
+    const requestNode = result.runtimeIr.nodes.find((node) => node.type === 'network.http.request');
+    assert.equal(requestNode.retryPolicy.maxAttempts, 1);
+  }
+  // Compilation and runtime-info only: never POST /runs or contact the configured receiver.
   process.stdout.write(
-    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}; post-delay, typed query/dynamic targeting and Find Item action binding compilation, cross-node qualified/unqualified resource IDs, literal version floor and invalid-source/old-Find-shape/bypass rejection passed.\n`,
+    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}; post-delay, typed query/dynamic targeting and Find Item action binding compilation, cross-node qualified/unqualified resource IDs, literal version floor invalid-source/old-Find-shape/bypass rejection and Call API JSON/form/multipart/token-chain compilation passed.\n`,
   );
 } finally {
   try {

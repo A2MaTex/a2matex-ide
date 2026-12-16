@@ -1,3 +1,4 @@
+import { newCallApiConfig } from './call-api';
 import { bindingInputsFor, type NodeDefinition } from '@domain/workflow/node-definition';
 import {
   defaultBindingFor,
@@ -22,6 +23,8 @@ export function defaultNodeValuesFor(definition: NodeDefinition): {
 } {
   const bindings: Record<string, WorkflowBinding> = {};
   const config: Record<string, JsonValue> = {};
+  if (definition.callApi)
+    return { config: newCallApiConfig(), bindings: { requestPath: literalBinding('/') } };
   if (definition.findItem) return { bindings, config: newFindConfig() };
   for (const [name, property] of Object.entries(definition.properties.properties)) {
     if (property.default === undefined) continue;

@@ -92,6 +92,7 @@ export function InfoTooltip({ label, children }: { label: string; children: Reac
               }}
               className="fixed z-[120] overflow-y-auto rounded-lg border border-border bg-panel p-3 text-xs font-normal leading-5 text-foreground shadow-xl whitespace-pre-line break-words"
               style={{
+                pointerEvents: 'auto',
                 width,
                 maxHeight: height,
                 left: Math.max(

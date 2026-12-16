@@ -310,6 +310,22 @@ export function RunStatusPanel({
                   </pre>
                 </div>
               ) : null}
+              {state.liveAttempt?.runGroupId === snapshot?.runGroup.id &&
+              state.liveAttempt.deviceExecutionId === selectedExecution.id &&
+              state.liveAttempt.nodeAttemptId === selectedAttempt.id &&
+              state.liveAttempt.httpSummary ? (
+                <div className="mt-3 text-xs">
+                  <p className="font-medium">HTTP transfer evidence</p>
+                  <dl className="mt-1 space-y-1">
+                    {Object.entries(state.liveAttempt.httpSummary).map(([name, value]) => (
+                      <div key={name} className="flex justify-between gap-3">
+                        <dt>{name}</dt>
+                        <dd>{String(value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ) : null}
               {selectedAttempt.error ? (
                 <div className="mt-3 rounded border border-destructive/30 bg-destructive/10 p-2">
                   <p className="font-medium text-destructive">Node attempt failed</p>

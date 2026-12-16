@@ -45,6 +45,7 @@ const NODE_ICONS: Record<string, string> = {
   'android.press_home': 'house',
   'android.screenshot': 'camera',
   'android.swipe': 'move',
+  'network.http.request': 'globe',
   'utility.log': 'message-square-text',
 };
 
@@ -322,6 +323,16 @@ export function toWorkflowNodeCatalog(nodes: readonly CatalogNodeDefinition[]): 
       outputVariables: toVariableSchema(node.outputSchema),
       instanceInputSchema: inputSchema,
       bindingInputs: toBindingInputs(node),
+      ...(node.type === 'network.http.request' && node.inputSchema.dynamicInputs?.requestValue
+        ? {
+            callApi: {
+              bindingKinds: bindingKinds(
+                node.inputSchema.dynamicInputs.requestValue.bindingKinds,
+                allBindingKinds,
+              ),
+            },
+          }
+        : {}),
       outputSchema,
       configSchema,
       ...(node.targeting

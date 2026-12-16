@@ -7,14 +7,14 @@ import {
   type WorkflowEdge,
   type WorkflowNode,
 } from '@domain/project/project';
-import { jsonValueSchema } from '@domain/schema/json-value-schema';
+import { jsonValueSchema, jsonObjectValueSchema } from '@domain/schema/json-value-schema';
 import { nodeMessagesSchema } from '@domain/workflow/node-messages';
 
 export const workflowNodeSchema = z
   .object({
     id: z.string().min(1).max(128),
     type: z.string().min(1).max(128),
-    config: z.record(z.string(), jsonValueSchema),
+    config: jsonObjectValueSchema,
     editor: z
       .object({
         x: z.number().finite(),

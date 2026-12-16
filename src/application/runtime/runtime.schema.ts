@@ -1,9 +1,11 @@
 import { z } from 'zod';
+import { CALL_API_MAX_ARTIFACT_BYTES } from '@domain/workflow/call-api.constants';
+import { jsonObjectValueSchema } from '@domain/schema/json-value-schema';
 
 import { workflowValidationOutputSchema } from '@application/workflow-validation/workflow-validation.schema';
 import { nodeMessageSchema } from '@domain/workflow/node-messages';
 
-const jsonObjectSchema = z.record(z.string(), z.json());
+const jsonObjectSchema = jsonObjectValueSchema;
 export const runtimeUuidV4Schema = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
@@ -276,6 +278,30 @@ export const runtimeNodeAttemptsInputSchema = z
   })
   .strict();
 
+export const runtimeHttpSummarySchema = z
+  .object({
+    remoteOutcome: z.enum(['NOT_SENT', 'UNKNOWN', 'RESPONSE_RECEIVED']),
+    statusCode: z.number().int().min(200).max(599).optional(),
+    httpOk: z.boolean().optional(),
+    responseTruncated: z.boolean().optional(),
+    uploadedBytes: z.number().int().min(0).max(CALL_API_MAX_ARTIFACT_BYTES).optional(),
+  })
+  .strict()
+  .superRefine((s, ctx) => {
+    if (
+      (s.statusCode === undefined) !== (s.httpOk === undefined) ||
+      (s.statusCode !== undefined && s.httpOk !== s.statusCode < 300) ||
+      (s.responseTruncated !== undefined && s.statusCode === undefined) ||
+      (s.remoteOutcome === 'NOT_SENT' && Object.keys(s).length !== 1) ||
+      (s.remoteOutcome === 'UNKNOWN' &&
+        (s.statusCode !== undefined || s.responseTruncated !== undefined))
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message: 'HTTP summary contains inconsistent transfer evidence.',
+      });
+  });
+
 const runtimeEventBaseSchema = z.object({
   cursor: z.string().regex(/^[1-9][0-9]*$/),
   occurredAt: runtimeTimestampSchema,
@@ -329,6 +355,7 @@ export const runtimeExecutionEventSchema = z
             status: runtimeNodeAttemptStatusSchema,
             attemptNumber: z.number().int().min(1).max(3),
             output: jsonObjectSchema.optional(),
+            httpSummary: runtimeHttpSummarySchema.optional(),
             error: runtimeApiErrorSchema.optional(),
           })
           .strict(),
@@ -364,7 +391,13 @@ export const runtimeExecutionEventSchema = z
       return;
     }
     if (event.type !== 'NODE_ATTEMPT_STATE_CHANGED') return;
-    const { status, output, error } = event.payload;
+    const { status, output, error, httpSummary } = event.payload;
+    if (httpSummary && !['FAILED', 'TIMED_OUT', 'INTERRUPTED', 'CANCELLED'].includes(status))
+      context.addIssue({
+        code: 'custom',
+        path: ['payload', 'httpSummary'],
+        message: 'HTTP failure evidence is only valid on terminal non-success attempts.',
+      });
     const invalid =
       (status === 'RUNNING' && (output !== undefined || error !== undefined)) ||
       (status === 'SUCCEEDED' && (output === undefined || error !== undefined)) ||

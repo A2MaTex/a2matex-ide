@@ -135,12 +135,14 @@ export function BindingSourceSelect({
       {anchor
         ? createPortal(
             <div
+              data-binding-source-menu
               ref={popup}
               id={`${id}-options`}
               role="listbox"
               aria-label={label}
               className="fixed z-[110] overflow-y-auto rounded-md border border-border bg-panel p-1 text-xs text-foreground shadow-lg"
               style={{
+                pointerEvents: 'auto',
                 width,
                 maxHeight,
                 left: Math.max(

@@ -5,6 +5,7 @@ import {
   type WorkflowNode,
 } from '@domain/project/project';
 import { WorkflowCommandError } from '@domain/workflow/workflow-command.error';
+import { validateCallApiConfiguration } from '@domain/workflow/call-api';
 import { canonicalNodeMessages, nodeMessagesSchema } from '@domain/workflow/node-messages';
 import type { WorkflowCommand } from '@domain/workflow/workflow-command.types';
 import { validateObjectValue } from '@domain/schema/object-value-schema';
@@ -264,9 +265,12 @@ export function applyWorkflowCommand(
               command.payload.bindings,
               definition.findItem,
             ).length > 0
-          : hasUnknownConfig ||
-            (definition.configSchema &&
-              validateObjectValue(definition.configSchema, configForValidation).length > 0)
+          : definition.callApi
+            ? validateCallApiConfiguration(command.payload.config, command.payload.bindings)
+                .length > 0
+            : hasUnknownConfig ||
+              (definition.configSchema &&
+                validateObjectValue(definition.configSchema, configForValidation).length > 0)
       ) {
         throw new WorkflowCommandError(
           'INVALID_NODE_CONFIGURATION',
@@ -311,6 +315,9 @@ export function applyWorkflowCommand(
         );
       }
       if (
+        (definition.callApi &&
+          ((command.payload.retryPolicy?.maxAttempts ?? 1) !== 1 ||
+            (command.payload.retryPolicy?.delayMs ?? 0) !== 0)) ||
         !nodeMessagesSchema.optional().safeParse(command.payload.messages).success ||
         (command.payload.postDelayMs !== undefined &&
           (!Number.isInteger(command.payload.postDelayMs) ||

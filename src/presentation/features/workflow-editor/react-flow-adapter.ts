@@ -1,3 +1,5 @@
+import { isCallApiOrigin } from '@domain/workflow/call-api';
+import { CallApiMethod } from '@domain/workflow/call-api.constants';
 import { MarkerType, type Edge, type Node } from '@xyflow/react';
 
 import type { WorkflowDocument, WorkflowEdge, WorkflowNode } from '@domain/project/project';
@@ -19,6 +21,7 @@ export interface AutomationNodeData extends Record<string, unknown> {
   labelMode: 'icon' | 'icon-and-name';
   icon: string;
   nodeType: string;
+  requestSummary?: string;
   nodeVersion: number;
   connectionInputs: readonly PortDefinition[];
   connectionOutputs: readonly PortDefinition[];
@@ -126,6 +129,11 @@ export function toReactFlowNodes(
         labelMode: node.editor.labelMode ?? 'icon-and-name',
         icon: definition?.icon ?? 'workflow',
         nodeType: node.type,
+        ...(node.type === 'network.http.request'
+          ? {
+              requestSummary: `${CallApiMethod.includes(node.config.method as (typeof CallApiMethod)[number]) ? node.config.method : 'Request'} · ${typeof node.config.origin === 'string' && isCallApiOrigin(node.config.origin) ? node.config.origin : 'Configure server'}`,
+            }
+          : {}),
         nodeVersion: definition?.version ?? 1,
         connectionInputs: definition ? connectionInputsFor(definition) : [],
         connectionOutputs: definition ? connectionOutputHandlesFor(definition, node) : [],

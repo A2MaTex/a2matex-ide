@@ -1,4 +1,5 @@
 import type { WorkflowBinding, WorkflowDocument } from '@domain/project/project';
+import { outputSchemaFor } from './node-definition';
 import type { JsonValue } from '@shared/types/json-value';
 import { workflowInputIsCompatible } from '@domain/workflow/workflow-inputs';
 import type { BindingInputDefinition, NodeDefinition } from '@domain/workflow/node-definition';
@@ -68,9 +69,11 @@ export function nodeOutputOptions(
   return workflow.nodes.flatMap((node) => {
     if (!producerDominatesConsumer(workflow, node.id, consumerId)) return [];
     const definition = catalog.find(({ type }) => type === node.type);
-    if (!definition?.outputSchema) return [];
-    return definition.outputSchema.required.flatMap((field) => {
-      const schema = definition.outputSchema!.properties[field];
+    if (!definition) return [];
+    const outputs = outputSchemaFor(definition, node.config);
+    if (!outputs) return [];
+    return outputs.required.flatMap((field) => {
+      const schema = outputs.properties[field];
       return schema && compatibleField(input, schema)
         ? [
             {

@@ -1,3 +1,4 @@
+import { CallApiConfiguration } from './CallApiConfiguration';
 import {
   ArrowDown,
   ArrowUp,
@@ -165,7 +166,7 @@ function ConfiguredInspector(props: {
   const draftWorkflowInputSchema = dirty ? pendingWorkflowInputSchema : workflowInputSchema;
   const draftIssues = useMemo(() => {
     const result = validateNodeConfigurationDraft(draft, definition);
-    if (definition.targeting || definition.type === FIND_ITEM_TYPE) {
+    if (definition.targeting || definition.type === FIND_ITEM_TYPE || definition.callApi) {
       const prospectiveNode = { ...node, config: draft.config, bindings: draft.bindings };
       const prospectiveWorkflow = {
         ...workflow,
@@ -339,13 +340,15 @@ function ConfiguredInspector(props: {
       .map((entry) => entry.message);
   const nodeCommittedIssues = committedIssues.filter((entry) => entry.nodeId === node.id);
   const findNode = definition.type === FIND_ITEM_TYPE;
+  const httpNode = Boolean(definition.callApi);
   const configFields =
-    !findNode && definition.configSchema
+    !findNode && !httpNode && definition.configSchema
       ? Object.entries(definition.configSchema.properties).filter(
           ([name]) => !(definition.switch && name === 'rules'),
         )
       : [];
-  const bindingFields = definition.switch || findNode ? [] : Object.entries(draft.bindingInputs);
+  const bindingFields =
+    definition.switch || findNode || httpNode ? [] : Object.entries(draft.bindingInputs);
   const switchValueInput = definition.switch ? draft.bindingInputs.value : undefined;
   const connectedTargetFor = (port: string) => {
     const edge = workflow.edges.find(
@@ -479,6 +482,22 @@ function ConfiguredInspector(props: {
             </div>
           ) : null}
 
+          {httpNode && (
+            <CallApiConfiguration
+              draft={draft}
+              definition={definition}
+              workflow={workflow}
+              catalog={catalog}
+              inputSchema={draftWorkflowInputSchema}
+              nodeId={node.id}
+              disabled={stale}
+              issues={draftIssues}
+              onChange={(next, schema) => {
+                setPendingWorkflowInputSchema(schema);
+                update(next);
+              }}
+            />
+          )}
           {findNode && (
             <FindItemConfiguration
               draft={draft}
@@ -1132,46 +1151,69 @@ function ConfiguredInspector(props: {
                     className="mt-1.5 h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs outline-none focus:border-primary"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {[
-                    [
-                      'Max attempts',
-                      'maxAttempts',
-                      draft.retryPolicy?.maxAttempts,
-                      '1',
-                      'Includes the first attempt. 1 means no retries. Only eligible failures are retried.',
-                    ],
-                    [
-                      'Retry delay',
-                      'delayMs',
-                      draft.retryPolicy?.delayMs,
-                      '0 ms',
-                      'Time between eligible attempts, in milliseconds.',
-                    ],
-                  ].map(([label, field, value, placeholder, help]) => (
-                    <div key={String(field)} className="text-[10px] font-medium">
-                      <div className="flex items-center gap-1">
-                        <label htmlFor={`node-retry-${field}`}>{label}</label>
-                        <InfoTooltip label={String(label)}>{help}</InfoTooltip>
+                {httpNode ? (
+                  <div className="space-y-2 text-xs">
+                    One attempt — requests are not automatically retried{' '}
+                    <InfoTooltip label="HTTP attempts">
+                      A failed request can already have caused remote effects. Call API never
+                      retries automatically.
+                    </InfoTooltip>
+                    {draft.retryPolicy &&
+                      ((draft.retryPolicy.maxAttempts ?? 1) !== 1 ||
+                        (draft.retryPolicy.delayMs ?? 0) !== 0) && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            update({ ...draft, retryPolicy: { maxAttempts: 1, delayMs: 0 } })
+                          }
+                        >
+                          Reset to one attempt
+                        </Button>
+                      )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {[
+                      [
+                        'Max attempts',
+                        'maxAttempts',
+                        draft.retryPolicy?.maxAttempts,
+                        '1',
+                        'Includes the first attempt. 1 means no retries. Only eligible failures are retried.',
+                      ],
+                      [
+                        'Retry delay',
+                        'delayMs',
+                        draft.retryPolicy?.delayMs,
+                        '0 ms',
+                        'Time between eligible attempts, in milliseconds.',
+                      ],
+                    ].map(([label, field, value, placeholder, help]) => (
+                      <div key={String(field)} className="text-[10px] font-medium">
+                        <div className="flex items-center gap-1">
+                          <label htmlFor={`node-retry-${field}`}>{label}</label>
+                          <InfoTooltip label={String(label)}>{help}</InfoTooltip>
+                        </div>
+                        <input
+                          id={`node-retry-${field}`}
+                          type="number"
+                          value={value === undefined ? '' : String(value)}
+                          placeholder={String(placeholder)}
+                          onChange={(event) => {
+                            const next =
+                              event.target.value === '' ? undefined : Number(event.target.value);
+                            update({
+                              ...draft,
+                              retryPolicy: { ...draft.retryPolicy, [String(field)]: next },
+                            });
+                          }}
+                          className="mt-1.5 h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs outline-none focus:border-primary"
+                        />
                       </div>
-                      <input
-                        id={`node-retry-${field}`}
-                        type="number"
-                        value={value === undefined ? '' : String(value)}
-                        placeholder={String(placeholder)}
-                        onChange={(event) => {
-                          const next =
-                            event.target.value === '' ? undefined : Number(event.target.value);
-                          update({
-                            ...draft,
-                            retryPolicy: { ...draft.retryPolicy, [String(field)]: next },
-                          });
-                        }}
-                        className="mt-1.5 h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs outline-none focus:border-primary"
-                      />
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
                 {draftIssues
                   .filter((entry) => entry.storage === 'execution' && entry.field !== 'postDelayMs')
                   .map((entry) => (

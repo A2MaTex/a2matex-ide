@@ -1,4 +1,5 @@
 import {
+  Globe,
   CirclePlay,
   Square,
   Timer,
@@ -21,6 +22,8 @@ import {
 
 export function NodeIcon({ icon, className }: { icon: string; className?: string }) {
   switch (icon) {
+    case 'globe':
+      return <Globe className={className} />;
     case 'play':
       return <CirclePlay className={className} />;
     case 'square':

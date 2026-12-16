@@ -67,6 +67,11 @@ export function AutomationNode({ id, data, dragging, selected }: NodeProps<Autom
         {!iconOnly ? (
           <div className="node-label min-w-0 flex-1 truncate text-[13px] font-semibold tracking-[0.01em] text-card-foreground">
             {data.displayName}
+            {data.requestSummary && (
+              <span className="mt-1 block truncate text-[10px] font-normal text-muted-foreground">
+                {data.requestSummary}
+              </span>
+            )}
           </div>
         ) : null}
         {data.issueCount > 0 ? (

@@ -356,10 +356,13 @@ class RuntimeObservation {
           ...this.view,
           attemptsRevision: this.view.attemptsRevision + 1,
           liveAttempt: {
+            runGroupId: event.runGroupId,
+            deviceExecutionId: event.deviceExecutionId,
             attemptNumber: event.payload.attemptNumber,
             nodeAttemptId: event.nodeAttemptId,
             nodeId: event.nodeId,
             status: event.payload.status,
+            ...(event.payload.httpSummary ? { httpSummary: event.payload.httpSummary } : {}),
           },
           pendingRetry:
             this.view.pendingRetry?.nodeAttemptId === event.nodeAttemptId
@@ -448,7 +451,12 @@ class RuntimeObservation {
     this.view = {
       ...this.view,
       liveAttempt:
-        selectedMember && TERMINAL_STATES.has(selectedMember.status) ? null : this.view.liveAttempt,
+        selected !== this.view.selectedDeviceExecutionId ||
+        (selectedMember &&
+          TERMINAL_STATES.has(selectedMember.status) &&
+          !this.view.liveAttempt?.httpSummary)
+          ? null
+          : this.view.liveAttempt,
       pendingRetry:
         selectedMember && TERMINAL_STATES.has(selectedMember.status)
           ? null

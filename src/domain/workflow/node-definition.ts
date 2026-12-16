@@ -1,3 +1,4 @@
+import { callApiBindingInputs, callApiOutputSchema } from './call-api';
 import type { JsonValue } from '@shared/types/json-value';
 import type { FindItemDefinition } from '@domain/android-inspector/find-item-config';
 import {
@@ -110,6 +111,7 @@ export interface NodeDefinition {
   outputSchema?: ObjectValueSchema;
   configSchema?: ObjectValueSchema;
   findItem?: FindItemDefinition;
+  callApi?: { bindingKinds: BindingInputDefinition['bindingKinds'] };
   targeting?: {
     bindingKinds?: BindingInputDefinition['bindingKinds'];
     modes: Array<{ mode: string; bindingSchema: ObjectValueSchema }>;
@@ -175,6 +177,7 @@ export function bindingInputsFor(
   definition: NodeDefinition,
   config: Readonly<Record<string, JsonValue>>,
 ): Record<string, BindingInputDefinition> {
+  if (definition.callApi) return callApiBindingInputs(config, definition.callApi.bindingKinds);
   if (!definition.targeting) return structuredClone(definition.bindingInputs ?? {});
   const schema = inputSchemaFor(definition, config);
   if (!schema) return {};
@@ -201,4 +204,13 @@ export function switchRules(config: Readonly<Record<string, JsonValue>>) {
     const operator = rule.operator;
     return typeof id === 'string' && typeof operator === 'string' ? [{ id, operator }] : [];
   });
+}
+
+export function outputSchemaFor(
+  definition: NodeDefinition,
+  config: Readonly<Record<string, JsonValue>>,
+) {
+  return definition.callApi && definition.outputSchema
+    ? callApiOutputSchema(config, definition.outputSchema)
+    : definition.outputSchema;
 }

@@ -24,7 +24,7 @@ function assertSupportedNodes(editorGraph: Record<string, JsonValue>, supportedT
   if (unsupported.length > 0) {
     throw new RuntimeError(
       'RUNTIME_INCOMPATIBLE',
-      `The local Runtime does not support: ${unsupported.join(', ')}.`,
+      `The local Runtime does not support: ${unsupported.join(', ')}. Update the bundled Runtime and restart Studio.`,
       false,
     );
   }
@@ -61,14 +61,29 @@ export function createRuntimeServices(manager: RuntimeProcessManager): RuntimeOp
     hasUnresolvedControl: () => controls.hasUnresolved(),
     validate: (editorGraph) =>
       manager.withReadyRuntime((client, info) => {
-        assertSupportedNodes(editorGraph, new Set(info.supportedNodes.map((node) => node.type)));
+        assertSupportedNodes(
+          editorGraph,
+          new Set(
+            info.supportedNodes
+              .filter(
+                (node) => node.type !== 'network.http.request' || node.runtimeHandler === node.type,
+              )
+              .map((node) => node.type),
+          ),
+        );
         return client.validate(editorGraph);
       }),
     compile: (input: RuntimeCompilationInput) =>
       manager.withReadyRuntime((client, info) => {
         assertSupportedNodes(
           input.editorGraph,
-          new Set(info.supportedNodes.map((node) => node.type)),
+          new Set(
+            info.supportedNodes
+              .filter(
+                (node) => node.type !== 'network.http.request' || node.runtimeHandler === node.type,
+              )
+              .map((node) => node.type),
+          ),
         );
         return client.compile({ editorGraph: input.editorGraph, inputSchema: input.inputSchema });
       }),

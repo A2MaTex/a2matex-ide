@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { WorkflowBinding, WorkflowDocument } from '@domain/project/project';
 import type {
   BindingInputDefinition,
@@ -42,6 +43,7 @@ interface BindingSourceFieldProps {
   /** Render an omitted optional value as its literal default without storing a binding. */
   showDefaultLiteral?: boolean;
   literalPlaceholder?: string;
+  maskLiteral?: boolean;
   numericEdit?: { text: string; onChange(text: string): void };
 }
 
@@ -121,8 +123,10 @@ export function BindingSourceField({
   description,
   showDefaultLiteral = false,
   literalPlaceholder,
+  maskLiteral = false,
   numericEdit,
 }: BindingSourceFieldProps) {
+  const [revealed, setRevealed] = useState(false);
   const fieldTitle = title ?? titleFromName(input.name);
   const kinds = Object.keys(input.bindingKinds) as WorkflowBindingKind[];
   const kind =
@@ -238,10 +242,21 @@ export function BindingSourceField({
         />
       </div>
 
+      {maskLiteral && kind === 'LITERAL' && (
+        <button
+          type="button"
+          className="text-xs text-primary"
+          aria-label={revealed ? 'Hide credential' : 'Reveal credential'}
+          onClick={() => setRevealed(!revealed)}
+        >
+          {revealed ? 'Hide credential' : 'Reveal credential'}
+        </button>
+      )}
       {showSchemaLiteral && input.valueSchema ? (
         <div>
           <SchemaValueField
             hideLabel
+            secret={maskLiteral && !revealed}
             id={`${id}-literal`}
             name={input.name}
             schema={{ ...input.valueSchema, title: fieldTitle }}
@@ -287,8 +302,11 @@ export function BindingSourceField({
             </label>
           ) : (
             <input
+              id={`${id}-literal`}
               aria-label={`${input.name} value`}
-              type={literalType === 'number' ? 'number' : 'text'}
+              type={
+                literalType === 'number' ? 'number' : maskLiteral && !revealed ? 'password' : 'text'
+              }
               value={
                 typeof selectedBinding?.value === 'string' ||
                 typeof selectedBinding?.value === 'number'

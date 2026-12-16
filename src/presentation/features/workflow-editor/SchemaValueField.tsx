@@ -16,6 +16,8 @@ interface SchemaValueFieldProps {
   /** Preserve a numeric draft's raw text while its parent owns validation. */
   numericEdit?: { text: string; onChange(text: string): void };
   nodeType?: string;
+  secret?: boolean;
+  allowEmptyText?: boolean;
 }
 
 function titleFromName(name: string) {
@@ -44,6 +46,8 @@ export function SchemaValueField({
   placeholder,
   numericEdit,
   nodeType,
+  secret = false,
+  allowEmptyText = false,
 }: SchemaValueFieldProps) {
   const inputClass =
     (hideLabel ? '' : 'mt-1.5 ') +
@@ -89,7 +93,9 @@ export function SchemaValueField({
           type={
             !numericEdit && (schema.type === 'integer' || schema.type === 'number')
               ? 'number'
-              : 'text'
+              : secret
+                ? 'password'
+                : 'text'
           }
           aria-invalid={errors.length > 0}
           inputMode={numericEdit ? 'decimal' : undefined}
@@ -102,7 +108,8 @@ export function SchemaValueField({
           pattern={schema.type === 'string' ? schema.pattern : undefined}
           onChange={(event) => {
             if (numericEdit) return numericEdit.onChange(event.target.value);
-            if (!event.target.value) return onChange(undefined);
+            if (!event.target.value)
+              return onChange(allowEmptyText && schema.type === 'string' ? '' : undefined);
             if (schema.type === 'integer' || schema.type === 'number') {
               const number = Number(event.target.value);
               return onChange(
