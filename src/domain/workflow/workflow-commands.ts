@@ -1,3 +1,4 @@
+import { validateSetVariableConfiguration } from './set-variable';
 import {
   MAX_NODE_POST_DELAY_MS,
   type WorkflowDocument,
@@ -260,24 +261,30 @@ export function applyWorkflowCommand(
           )
         : false;
       if (
-        definition.saveReport
-          ? validateSaveReportConfiguration(
+        definition.setVariable
+          ? validateSetVariableConfiguration(
               command.payload.config,
               command.payload.bindings,
-              definition.saveReport.bindingKinds,
+              definition.setVariable.bindingKinds,
             ).length > 0
-          : definition.type === FIND_ITEM_TYPE
-            ? validateFindConfiguration(
+          : definition.saveReport
+            ? validateSaveReportConfiguration(
                 command.payload.config,
                 command.payload.bindings,
-                definition.findItem,
+                definition.saveReport.bindingKinds,
               ).length > 0
-            : definition.callApi
-              ? validateCallApiConfiguration(command.payload.config, command.payload.bindings)
-                  .length > 0
-              : hasUnknownConfig ||
-                (definition.configSchema &&
-                  validateObjectValue(definition.configSchema, configForValidation).length > 0)
+            : definition.type === FIND_ITEM_TYPE
+              ? validateFindConfiguration(
+                  command.payload.config,
+                  command.payload.bindings,
+                  definition.findItem,
+                ).length > 0
+              : definition.callApi
+                ? validateCallApiConfiguration(command.payload.config, command.payload.bindings)
+                    .length > 0
+                : hasUnknownConfig ||
+                  (definition.configSchema &&
+                    validateObjectValue(definition.configSchema, configForValidation).length > 0)
       ) {
         throw new WorkflowCommandError(
           'INVALID_NODE_CONFIGURATION',

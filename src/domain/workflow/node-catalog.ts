@@ -1,3 +1,4 @@
+import { newSetVariableValues } from './set-variable';
 import { newSaveReportValues } from './save-report';
 import { newCallApiConfig } from './call-api';
 import { bindingInputsFor, type NodeDefinition } from '@domain/workflow/node-definition';
@@ -35,6 +36,7 @@ export function defaultNodeValuesFor(definition: NodeDefinition): {
 } {
   const bindings: Record<string, WorkflowBinding> = {};
   const config: Record<string, JsonValue> = {};
+  if (definition.setVariable) return newSetVariableValues();
   if (definition.saveReport) return newSaveReportValues();
   if (definition.callApi)
     return { config: newCallApiConfig(), bindings: { requestPath: literalBinding('/') } };

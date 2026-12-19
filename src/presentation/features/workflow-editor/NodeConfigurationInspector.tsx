@@ -1,3 +1,4 @@
+import { SetVariableConfiguration } from './SetVariableConfiguration';
 import { SaveReportConfiguration } from './SaveReportConfiguration';
 import { CallApiConfiguration } from './CallApiConfiguration';
 import {
@@ -155,6 +156,8 @@ function ConfiguredInspector(props: {
   const [pendingDraft, setDraft] = useState(committedDraft);
   const [pendingWorkflowInputSchema, setPendingWorkflowInputSchema] = useState(workflowInputSchema);
   const [dirty, setDirty] = useState(false);
+  const [variableSession, setVariableSession] = useState(0);
+  const [draftDefinition, setDraftDefinition] = useState(definition);
   const [postDelayEdit, setPostDelayEdit] = useState<{ text: string; invalid: boolean } | null>(
     null,
   );
@@ -171,7 +174,8 @@ function ConfiguredInspector(props: {
       definition.targeting ||
       definition.type === FIND_ITEM_TYPE ||
       definition.callApi ||
-      definition.saveReport
+      definition.saveReport ||
+      definition.setVariable
     ) {
       const prospectiveNode = { ...node, config: draft.config, bindings: draft.bindings };
       const prospectiveWorkflow = {
@@ -221,7 +225,11 @@ function ConfiguredInspector(props: {
   const postDelayIssue = draftIssues.find(
     (issue) => issue.field === 'postDelayMs' && issue.storage === 'execution',
   );
-  const stale = dirty && revision !== draft.baseRevision;
+  const stale =
+    dirty &&
+    (revision !== draft.baseRevision ||
+      (Boolean(definition.setVariable || draftDefinition.setVariable) &&
+        draftDefinition !== definition));
   const switchLiteralValue = draft.bindings.value?.value;
   const switchLiteralType =
     typeof switchLiteralValue === 'string'
@@ -243,6 +251,7 @@ function ConfiguredInspector(props: {
 
   const update = (next: NodeConfigurationDraft) => {
     setDraft(next);
+    if (!dirty) setDraftDefinition(definition);
     setDirty(true);
   };
   const updateValue = (storage: 'binding' | 'config', name: string, value: JsonValue | undefined) =>
@@ -317,6 +326,7 @@ function ConfiguredInspector(props: {
     setWaitEdit(null);
     setPendingWorkflowInputSchema(workflowInputSchema);
     setDirty(false);
+    setVariableSession((value) => value + 1);
     onDirtyChange(null);
   };
   const save = () => {
@@ -334,6 +344,7 @@ function ConfiguredInspector(props: {
       setPostDelayEdit(null);
       setWaitEdit(null);
       setDirty(false);
+      setVariableSession((value) => value + 1);
       toast.success('Node configuration saved');
     } else {
       toast.error('Unable to save node configuration');
@@ -348,14 +359,15 @@ function ConfiguredInspector(props: {
   const findNode = definition.type === FIND_ITEM_TYPE;
   const httpNode = Boolean(definition.callApi);
   const reportNode = Boolean(definition.saveReport);
+  const variableNode = Boolean(definition.setVariable || (dirty && draftDefinition.setVariable));
   const configFields =
-    !findNode && !httpNode && !reportNode && definition.configSchema
+    !findNode && !httpNode && !reportNode && !variableNode && definition.configSchema
       ? Object.entries(definition.configSchema.properties).filter(
           ([name]) => !(definition.switch && name === 'rules'),
         )
       : [];
   const bindingFields =
-    definition.switch || findNode || httpNode || reportNode
+    definition.switch || findNode || httpNode || reportNode || variableNode
       ? []
       : Object.entries(draft.bindingInputs);
   const switchValueInput = definition.switch ? draft.bindingInputs.value : undefined;
@@ -491,6 +503,22 @@ function ConfiguredInspector(props: {
             </div>
           ) : null}
 
+          {variableNode && (
+            <SetVariableConfiguration
+              key={variableSession}
+              draft={draft}
+              definition={stale ? draftDefinition : definition}
+              workflow={workflow}
+              catalog={catalog}
+              inputSchema={draftWorkflowInputSchema}
+              disabled={stale}
+              issues={draftIssues}
+              onChange={(next, schema) => {
+                setPendingWorkflowInputSchema(schema);
+                update(next);
+              }}
+            />
+          )}
           {reportNode && (
             <SaveReportConfiguration
               draft={draft}

@@ -314,6 +314,16 @@ export function toWorkflowNodeCatalog(nodes: readonly CatalogNodeDefinition[]): 
             },
           }
         : {}),
+      ...(node.type === 'flow.set_variable' && node.inputSchema.dynamicInputs?.variableOperand
+        ? {
+            setVariable: {
+              bindingKinds: bindingKinds(
+                node.inputSchema.dynamicInputs.variableOperand.bindingKinds,
+                allBindingKinds,
+              ),
+            },
+          }
+        : {}),
       ...(node.type === 'flow.save_report' && node.inputSchema.dynamicInputs?.reportValue
         ? {
             saveReport: {

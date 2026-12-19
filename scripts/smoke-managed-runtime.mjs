@@ -40,7 +40,7 @@ try {
   }
   const { session } = await manager.acquireReadySession();
   const client = new RuntimeHttpClient(session);
-  const expectedVersion = process.env.A2MATEX_RUNTIME_VERSION ?? '0.4.0';
+  const expectedVersion = process.env.A2MATEX_RUNTIME_VERSION ?? '0.5.0';
   assert.equal(status.runtimeVersion, expectedVersion);
   const input = {
     editorGraph: {
@@ -302,9 +302,48 @@ try {
     const requestNode = result.runtimeIr.nodes.find((node) => node.type === 'network.http.request');
     assert.equal(requestNode.retryPolicy.maxAttempts, 1);
   }
+  const variableFixture = JSON.parse(
+    readFileSync(
+      path.join(studioRoot, 'tests', 'fixtures', 'set-variable-operations-parity.json'),
+      'utf8',
+    ),
+  );
+  for (const example of variableFixture.cases.filter((example) => !example.definitionOverrides)) {
+    const graph = structuredClone(variableFixture.editorGraph);
+    for (const [id, override] of Object.entries(example.nodeOverrides ?? {})) {
+      Object.assign(
+        graph.nodes.find((node) => node.id === id),
+        override,
+      );
+    }
+    const result = await client.compile({
+      editorGraph: graph,
+      inputSchema: variableFixture.inputSchema,
+    });
+    assert.equal(
+      result.validation.status,
+      example.valid ? 'VALID' : 'INVALID',
+      `${example.name}: ${JSON.stringify(result.validation.errors)}`,
+    );
+    if (!example.valid) continue;
+    assert.equal(result.runtimeIr.minimumRuntimeVersion, '0.5.0');
+    const source = graph.nodes.find((node) => node.id === 'set');
+    const compiled = result.runtimeIr.nodes.find((node) => node.id === source.id);
+    assert.deepEqual(compiled.config, source.config, example.name);
+    assert.deepEqual(
+      compiled.inputs,
+      Object.fromEntries(
+        Object.entries(source.bindings).map(([key, { kind, ...value }]) => [
+          key,
+          { source: kind, ...value },
+        ]),
+      ),
+      example.name,
+    );
+  }
   // Compilation and runtime-info only: never POST /runs or contact the configured receiver.
   process.stdout.write(
-    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}; post-delay, typed query/dynamic targeting and Find Item action binding compilation, cross-node qualified/unqualified resource IDs, literal version floor invalid-source/old-Find-shape/bypass rejection and Call API JSON/form/multipart/token-chain compilation passed.\n`,
+    `Managed Runtime ${status.runtimeVersion} is ready on ${process.platform}; post-delay, typed query/dynamic targeting and Find Item action binding compilation, cross-node qualified/unqualified resource IDs, literal version floor invalid-source/old-Find-shape/bypass rejection, Call API JSON/form/multipart/token-chain and Set Variable operation/binding/invalid-input compilation passed.\n`,
   );
 } finally {
   try {

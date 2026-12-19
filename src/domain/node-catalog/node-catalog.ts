@@ -1,8 +1,9 @@
+import { SET_VARIABLE_BINDING_KEYS_FROM } from '@domain/workflow/set-variable.constants';
 import { z } from 'zod';
 
 import { objectValueSchema } from '@domain/schema/object-value-schema';
 
-export const DEFAULT_NODE_CATALOG_RUNTIME_VERSION = '0.4.0';
+export const DEFAULT_NODE_CATALOG_RUNTIME_VERSION = '0.5.0';
 
 const semverPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const identifierPattern = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
@@ -27,6 +28,31 @@ export const catalogObjectSchema = z
       .record(
         z.string(),
         z.union([
+          z.strictObject({
+            bindingKeysFrom: z.tuple([
+              z.literal(SET_VARIABLE_BINDING_KEYS_FROM[0]),
+              z.literal(SET_VARIABLE_BINDING_KEYS_FROM[1]),
+              z.literal(SET_VARIABLE_BINDING_KEYS_FROM[2]),
+            ]),
+            bindingKinds: z.strictObject({
+              LITERAL: z.strictObject({
+                fields: z.strictObject({
+                  value: z.strictObject({
+                    types: z
+                      .array(z.enum(['string', 'number', 'boolean']))
+                      .length(3)
+                      .refine((types) => new Set(types).size === 3),
+                  }),
+                }),
+              }),
+              WORKFLOW_INPUT: z.strictObject({ fields: z.tuple([z.literal('inputName')]) }),
+              NODE_OUTPUT: z.strictObject({
+                fields: z.tuple([z.literal('nodeId'), z.literal('field')]),
+              }),
+              FLOW_VARIABLE: z.strictObject({ fields: z.tuple([z.literal('name')]) }),
+              GLOBAL_VARIABLE: z.strictObject({ fields: z.tuple([z.literal('name')]) }),
+            }),
+          }),
           z
             .object({
               bindingKeyFrom: z.literal('config.fields[].inputKey'),

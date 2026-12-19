@@ -1,3 +1,4 @@
+import { variableBindingInputs, variableInputSchema } from './set-variable';
 import { reportBindingInputs, reportInputSchema } from './save-report';
 import { callApiBindingInputs, callApiOutputSchema } from './call-api';
 import type { JsonValue } from '@shared/types/json-value';
@@ -19,7 +20,7 @@ export interface BindingKindDefinition {
 export interface BindingInputDefinition {
   name: string;
   required: boolean;
-  /** Save Report accepts guaranteed integer sources for Number columns. */
+  /** Numeric consumers may accept guaranteed integer sources. */
   acceptInteger?: boolean;
   valueSchema?: FieldValueSchema;
   bindingKinds: Partial<Record<WorkflowBindingKind, BindingKindDefinition>>;
@@ -116,6 +117,7 @@ export interface NodeDefinition {
   findItem?: FindItemDefinition;
   callApi?: { bindingKinds: BindingInputDefinition['bindingKinds'] };
   saveReport?: { bindingKinds: BindingInputDefinition['bindingKinds'] };
+  setVariable?: { bindingKinds: BindingInputDefinition['bindingKinds'] };
   targeting?: {
     bindingKinds?: BindingInputDefinition['bindingKinds'];
     modes: Array<{ mode: string; bindingSchema: ObjectValueSchema }>;
@@ -169,6 +171,7 @@ export function inputSchemaFor(
   definition: NodeDefinition,
   config: Readonly<Record<string, JsonValue>>,
 ): ObjectValueSchema | undefined {
+  if (definition.setVariable) return variableInputSchema(config);
   if (definition.saveReport) return reportInputSchema(config);
   if (!definition.targeting) {
     return definition.instanceInputSchema ?? emptyObjectValueSchema();
@@ -182,6 +185,8 @@ export function bindingInputsFor(
   definition: NodeDefinition,
   config: Readonly<Record<string, JsonValue>>,
 ): Record<string, BindingInputDefinition> {
+  if (definition.setVariable)
+    return variableBindingInputs(config, definition.setVariable.bindingKinds);
   if (definition.saveReport) return reportBindingInputs(config, definition.saveReport.bindingKinds);
   if (definition.callApi) return callApiBindingInputs(config, definition.callApi.bindingKinds);
   if (!definition.targeting) return structuredClone(definition.bindingInputs ?? {});

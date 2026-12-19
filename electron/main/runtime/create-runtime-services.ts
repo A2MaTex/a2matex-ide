@@ -1,3 +1,7 @@
+import {
+  SET_VARIABLE_MIN_RUNTIME_VERSION,
+  SET_VARIABLE_TYPE,
+} from '@domain/workflow/set-variable.constants';
 import { RuntimeError } from '@application/runtime/runtime.error';
 import type {
   RuntimeCompilationInput,
@@ -25,6 +29,40 @@ function assertSupportedNodes(editorGraph: Record<string, JsonValue>, supportedT
     throw new RuntimeError(
       'RUNTIME_INCOMPATIBLE',
       `The local Runtime does not support: ${unsupported.join(', ')}. Update the bundled Runtime and restart Studio.`,
+      false,
+    );
+  }
+}
+
+function assertVariableOperationsVersion(
+  editorGraph: Record<string, JsonValue>,
+  runtimeVersion: string,
+) {
+  const hasOperation =
+    Array.isArray(editorGraph.nodes) &&
+    editorGraph.nodes.some(
+      (node) =>
+        node &&
+        !Array.isArray(node) &&
+        typeof node === 'object' &&
+        node.type === SET_VARIABLE_TYPE &&
+        node.config &&
+        !Array.isArray(node.config) &&
+        typeof node.config === 'object' &&
+        Object.hasOwn(node.config, 'operation'),
+    );
+  if (!hasOperation) return;
+  const actual = runtimeVersion.split('.').map(Number);
+  const required = SET_VARIABLE_MIN_RUNTIME_VERSION.split('.').map(Number);
+  const difference = actual.findIndex((part, index) => part !== required[index]);
+  if (
+    actual.length !== required.length ||
+    actual.some((part) => !Number.isSafeInteger(part) || part < 0) ||
+    (difference >= 0 && actual[difference]! < required[difference]!)
+  ) {
+    throw new RuntimeError(
+      'RUNTIME_INCOMPATIBLE',
+      `Set Variable operations require Runtime ${SET_VARIABLE_MIN_RUNTIME_VERSION} or newer. Update the bundled Runtime and restart Studio.`,
       false,
     );
   }
@@ -77,12 +115,14 @@ export function createRuntimeServices(manager: RuntimeProcessManager): RuntimeOp
             info.supportedNodes
               .filter(
                 (node) =>
-                  !['network.http.request', 'flow.save_report'].includes(node.type) ||
-                  node.runtimeHandler === node.type,
+                  !['network.http.request', 'flow.save_report', SET_VARIABLE_TYPE].includes(
+                    node.type,
+                  ) || node.runtimeHandler === node.type,
               )
               .map((node) => node.type),
           ),
         );
+        assertVariableOperationsVersion(editorGraph, info.runtimeVersion);
         return client.validate(editorGraph);
       }),
     compile: (input: RuntimeCompilationInput) =>
@@ -93,12 +133,14 @@ export function createRuntimeServices(manager: RuntimeProcessManager): RuntimeOp
             info.supportedNodes
               .filter(
                 (node) =>
-                  !['network.http.request', 'flow.save_report'].includes(node.type) ||
-                  node.runtimeHandler === node.type,
+                  !['network.http.request', 'flow.save_report', SET_VARIABLE_TYPE].includes(
+                    node.type,
+                  ) || node.runtimeHandler === node.type,
               )
               .map((node) => node.type),
           ),
         );
+        assertVariableOperationsVersion(input.editorGraph, info.runtimeVersion);
         return client.compile({ editorGraph: input.editorGraph, inputSchema: input.inputSchema });
       }),
     listDevices: () => manager.withReadyRuntime((client) => client.listDevices(false)),
