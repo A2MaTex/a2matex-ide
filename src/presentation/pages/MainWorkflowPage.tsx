@@ -9,6 +9,8 @@ import {
   CirclePlay,
   CloudDownload,
   CloudUpload,
+  FlaskConical,
+  Users,
   Copy,
   Folder,
   List,
@@ -28,7 +30,7 @@ import {
   ScanSearch,
 } from 'lucide-react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ReactFlowProvider } from '@xyflow/react';
@@ -38,6 +40,10 @@ import type { NodeDefinition } from '@domain/workflow/node-definition';
 import type { WorkflowCommand } from '@domain/workflow/workflow-commands';
 import { validateWorkflow } from '@domain/workflow/workflow-validator';
 import type { JsonValue } from '@shared/types/json-value';
+import { hostPrivateSharingClient } from '@infrastructure/electron/host-private-sharing-client';
+import { PrivateSharingDialog } from '@presentation/features/private-sharing/PrivateSharingDialog';
+import { PrivateBuildDialog } from '@presentation/features/private-sharing/PrivateBuildDialog';
+import { buildBlockedReason } from '@presentation/features/private-sharing/private-build-presentation';
 import { Button } from '@presentation/components/ui/button';
 import { toast } from '@presentation/components/ui/toast-store';
 import { useProjectCloseGuard } from '@presentation/features/project-session/use-project-close-guard';
@@ -106,6 +112,11 @@ function newNodeId(type: string) {
   return crypto.randomUUID();
 }
 
+/** Nhãn nút trên thanh công cụ: ẩn khi thanh hẹp, chỉ còn biểu tượng (đã có aria-label/title). */
+function BarLabel({ children }: { children: ReactNode }) {
+  return <span className="@max-[1280px]/bar:hidden">{children}</span>;
+}
+
 export function MainWorkflowPage() {
   const { session: authSession } = useAuth();
   const { projectId } = useParams();
@@ -168,6 +179,8 @@ export function MainWorkflowPage() {
   const [runtimeOperationError, setRuntimeOperationError] = useState<string | null>(null);
   const [testRunDialogOpen, setTestRunDialogOpen] = useState(false);
   const [inputsDialogOpen, setInputsDialogOpen] = useState(false);
+  const [privateDialogOpen, setPrivateDialogOpen] = useState(false);
+  const [sharingDialogOpen, setSharingDialogOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const updateWorkflowInputs = useProjectStore((state) => state.updateWorkflowInputs);
   const [activeWorkflowPath, setActiveWorkflowPath] = useState<string | null>(null);
@@ -873,29 +886,29 @@ export function MainWorkflowPage() {
 
   return (
     <div className="flex h-full min-h-130 flex-col overflow-hidden bg-editor-canvas">
-      <div className="flex h-10 shrink-0 items-center justify-between border-b border-border bg-panel px-3">
-        <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+      <div className="@container/bar flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-panel px-3">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden whitespace-nowrap text-xs text-muted-foreground">
           <button
             type="button"
             onClick={() => void returnToProjects()}
-            className="hover:text-foreground"
+            className="shrink-0 hover:text-foreground"
           >
             Projects
           </button>
-          <ChevronRight className="size-3" />
-          <span className="truncate font-medium text-foreground">{manifest.name}</span>
+          <ChevronRight className="size-3 shrink-0" />
+          <span className="min-w-0 truncate font-medium text-foreground">{manifest.name}</span>
           <span
-            className={`ml-2 rounded px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${localSaveTone}`}
+            className={`ml-2 shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider @max-[760px]/bar:hidden ${localSaveTone}`}
           >
             {localSaveLabel}
           </span>
           {cloudAvailable ? (
-            <span className="ml-1 rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider">
+            <span className="ml-1 shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider @max-[1100px]/bar:hidden">
               {cloudSyncLabel}
             </span>
           ) : null}
           <span
-            className={`ml-1 rounded px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${
+            className={`ml-1 shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider @max-[1100px]/bar:hidden ${
               runtimeStatus.state === 'READY'
                 ? 'bg-success/15 text-success'
                 : runtimeStatus.state === 'FAILED'
@@ -907,23 +920,45 @@ export function MainWorkflowPage() {
             Runtime {runtimeStatus.state.toLowerCase()}
           </span>
         </div>
-        <div className="flex items-center gap-1 text-sm">
-          <Button size="sm" variant="ghost" onClick={undo} disabled={undoStack.length === 0}>
-            <Undo2 /> Undo
+        <div className="flex shrink-0 items-center gap-1 text-sm">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={undo}
+            disabled={undoStack.length === 0}
+            aria-label="Undo"
+            title="Undo"
+          >
+            <Undo2 /> <BarLabel>Undo</BarLabel>
           </Button>
-          <Button size="sm" variant="ghost" onClick={redo} disabled={redoStack.length === 0}>
-            <Redo2 /> Redo
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={redo}
+            disabled={redoStack.length === 0}
+            aria-label="Redo"
+            title="Redo"
+          >
+            <Redo2 /> <BarLabel>Redo</BarLabel>
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => void closeProject()}>
-            <X /> Close
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void closeProject()}
+            aria-label="Close project"
+            title="Close project"
+          >
+            <X /> <BarLabel>Close</BarLabel>
           </Button>
           <Button
             size="sm"
             variant="ghost"
             onClick={() => void exportWithToast()}
             disabled={saving || exporting}
+            aria-label="Export"
+            title="Export project"
           >
-            <SaveAll /> {exporting ? 'Exporting…' : 'Export'}
+            <SaveAll /> <BarLabel>{exporting ? 'Exporting…' : 'Export'}</BarLabel>
           </Button>
           {cloudAvailable ? (
             <Button
@@ -932,8 +967,9 @@ export function MainWorkflowPage() {
               onClick={() => void syncWithToast()}
               disabled={saving || syncing}
               title="Sync the durable local revision with cloud"
+              aria-label="Sync"
             >
-              <CloudUpload /> {syncing ? 'Syncing…' : 'Sync'}
+              <CloudUpload /> <BarLabel>{syncing ? 'Syncing…' : 'Sync'}</BarLabel>
             </Button>
           ) : null}
           {cloudAvailable && remoteAhead ? (
@@ -943,25 +979,51 @@ export function MainWorkflowPage() {
               onClick={() => void confirmUpdateFromCloud()}
               disabled={saving || syncing || dirty}
               title="Replace the clean local copy with the newer cloud draft"
+              aria-label="Update from cloud"
             >
-              <CloudDownload /> {syncing ? 'Updating…' : 'Update from cloud'}
+              <CloudDownload /> <BarLabel>{syncing ? 'Updating…' : 'Update from cloud'}</BarLabel>
             </Button>
+          ) : null}
+          {cloudAvailable ? (
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setPrivateDialogOpen(true)}
+                title="Build and track a private version of the cloud draft"
+                aria-label="Private build"
+              >
+                <FlaskConical /> <BarLabel>Build</BarLabel>
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setSharingDialogOpen(true)}
+                title="Invite testers to the private build and manage their access"
+                aria-label="Share privately"
+              >
+                <Users /> <BarLabel>Share</BarLabel>
+              </Button>
+            </>
           ) : null}
           <Button
             size="sm"
             variant="secondary"
             onClick={() => void saveLocalWithToast()}
             disabled={saving || !dirty}
+            aria-label="Save"
+            title="Save locally"
           >
-            <Save /> {saving ? 'Saving…' : 'Save'}
+            <Save /> <BarLabel>{saving ? 'Saving…' : 'Save'}</BarLabel>
           </Button>
           <Button
             size="sm"
             variant="secondary"
             onClick={() => setInputsDialogOpen(true)}
             title="Define the values the person running this workflow enters for each device"
+            aria-label="Inputs"
           >
-            <SlidersHorizontal /> Inputs
+            <SlidersHorizontal /> <BarLabel>Inputs</BarLabel>
             <span className="rounded bg-background/60 px-1 font-mono text-[10px]">
               {workflowInputFieldsFromSchema(session.snapshot.draftState.inputSchema).length}
             </span>
@@ -972,13 +1034,16 @@ export function MainWorkflowPage() {
             onClick={() => void validateActiveWorkflow()}
             disabled={workflowValidationBusy}
             title="Save locally, then validate this workflow with the local Runtime"
+            aria-label="Validate"
           >
             <ListChecks />
-            {workflowValidation.phase === 'saving'
-              ? 'Saving…'
-              : workflowValidation.phase === 'validating'
-                ? 'Validating…'
-                : 'Validate'}
+            <BarLabel>
+              {workflowValidation.phase === 'saving'
+                ? 'Saving…'
+                : workflowValidation.phase === 'validating'
+                  ? 'Validating…'
+                  : 'Validate'}
+            </BarLabel>
           </Button>
           <Button
             size="sm"
@@ -990,6 +1055,7 @@ export function MainWorkflowPage() {
               Boolean(pendingNodeConfigurationId) ||
               !window.studioHost
             }
+            aria-label={testRun.runButtonLabel}
             title={
               pendingNodeConfigurationId
                 ? 'Save or discard the pending node configuration before running'
@@ -998,7 +1064,7 @@ export function MainWorkflowPage() {
                   : 'Configure and start a Test Run on the saved entry workflow'
             }
           >
-            <CirclePlay /> {testRun.runButtonLabel}
+            <CirclePlay /> <BarLabel>{testRun.runButtonLabel}</BarLabel>
           </Button>
         </div>
       </div>
@@ -1374,6 +1440,30 @@ export function MainWorkflowPage() {
         }
         onClose={closeHelp}
       />
+      {cloudAvailable ? (
+        <PrivateSharingDialog
+          client={hostPrivateSharingClient}
+          open={sharingDialogOpen}
+          onOpenChange={setSharingDialogOpen}
+          projectId={session.snapshot.remoteProjectId}
+        />
+      ) : null}
+      {cloudAvailable ? (
+        <PrivateBuildDialog
+          client={hostPrivateSharingClient}
+          open={privateDialogOpen}
+          onOpenChange={setPrivateDialogOpen}
+          onSelectNode={(nodeId) => selectNode(nodeId)}
+          projectId={session.snapshot.remoteProjectId}
+          sourceDraftVersion={session.snapshot.draftState.baseRemoteVersion}
+          blockedReason={buildBlockedReason({
+            dirty: dirty || saving,
+            draftVersion: session.snapshot.draftState.baseRemoteVersion,
+            remoteProjectId: session.snapshot.remoteProjectId,
+            syncStatus: session.snapshot.draftState.syncStatus,
+          })}
+        />
+      ) : null}
       <WorkflowInputsDialog
         document={session.snapshot.document}
         inputSchema={session.snapshot.draftState.inputSchema}

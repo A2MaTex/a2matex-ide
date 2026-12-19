@@ -162,7 +162,7 @@ function WorkflowInputsEditor({
       </div>
 
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4 text-sm">
           {incompatible.length > 0 ? (
             <div className="mb-4 flex gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
@@ -310,7 +310,7 @@ function WorkflowInputsEditor({
               ? `Fix ${issues.length} problem${issues.length === 1 ? '' : 's'} before saving.`
               : `${rows.length} input${rows.length === 1 ? '' : 's'}. Min / Max are lengths for Text and values for numbers.`}
           </p>
-          <div className="flex gap-2">
+          <div className="flex gap-2 text-sm">
             <Dialog.Close asChild>
               <Button type="button" variant="ghost">
                 Cancel

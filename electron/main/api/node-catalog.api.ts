@@ -15,6 +15,7 @@ import {
   type CatalogNodeDefinition,
 } from '@domain/node-catalog/node-catalog';
 import request from '@electron/main/api/request';
+import { logMain } from '@electron/main/logger';
 
 const MAX_CATALOG_BYTES = 2 * 1024 * 1024;
 
@@ -64,7 +65,7 @@ const responseSchema = z
     data: z
       .object({
         catalogHash: z.string().regex(/^[0-9a-f]{64}$/),
-        nodes: z.array(remoteNodeSchema).max(500),
+        nodes: z.array(z.unknown()).max(500),
       })
       .strict(),
     statusCode: z.literal(200),
@@ -91,15 +92,48 @@ function normalizeNode(node: z.infer<typeof remoteNodeSchema>): CatalogNodeDefin
   };
 }
 
+function describeIssues(error: z.ZodError) {
+  return error.issues
+    .slice(0, 3)
+    .map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.code}`)
+    .join('; ');
+}
+
+/**
+ * Envelope và hash phải đúng; từng node thì được kiểm riêng. Node mà Studio chưa hiểu (server
+ * mới hơn Studio) bị bỏ qua và ghi log thay vì làm hỏng cả catalog — Studio vốn không thể
+ * hiển thị hay cấu hình node đó.
+ */
 export function parseNodeCatalogResponse(input: unknown): {
   catalogHash: string;
   nodes: CatalogNodeDefinition[];
+  skipped: { index: number; issues: string; type: string }[];
 } {
   const response = responseSchema.parse(input);
-  return {
-    catalogHash: response.catalogHash,
-    nodes: z.array(catalogNodeDefinitionSchema).max(500).parse(response.nodes.map(normalizeNode)),
-  };
+  const nodes: CatalogNodeDefinition[] = [];
+  const skipped: { index: number; issues: string; type: string }[] = [];
+
+  response.nodes.forEach((raw, index) => {
+    const type =
+      typeof raw === 'object' &&
+      raw !== null &&
+      typeof (raw as { type?: unknown }).type === 'string'
+        ? (raw as { type: string }).type.slice(0, 100)
+        : 'unknown';
+    const remote = remoteNodeSchema.safeParse(raw);
+    if (!remote.success) {
+      skipped.push({ index, type, issues: describeIssues(remote.error) });
+      return;
+    }
+    const definition = catalogNodeDefinitionSchema.safeParse(normalizeNode(remote.data));
+    if (!definition.success) {
+      skipped.push({ index, type, issues: describeIssues(definition.error) });
+      return;
+    }
+    nodes.push(definition.data);
+  });
+
+  return { catalogHash: response.catalogHash, nodes, skipped };
 }
 
 export interface GetNodeCatalogInput {
@@ -134,8 +168,14 @@ export async function getNodeCatalog(input: GetNodeCatalogInput): Promise<Remote
     let parsed: ReturnType<typeof parseNodeCatalogResponse> | null = null;
     try {
       parsed = parseNodeCatalogResponse(response.data);
-    } catch {
-      // Convert parser details into the stable, payload-safe application error below.
+    } catch (parseError) {
+      // Only paths and codes are logged, never payload values.
+      logMain('error', 'node_catalog_invalid_response', {
+        issues:
+          parseError instanceof z.ZodError
+            ? describeIssues(parseError)
+            : 'unexpected parser failure',
+      });
     }
     if (!parsed) {
       throw new NodeCatalogError(
@@ -144,6 +184,13 @@ export async function getNodeCatalog(input: GetNodeCatalogInput): Promise<Remote
         true,
       );
     }
+    for (const node of parsed.skipped) {
+      logMain('error', 'node_catalog_node_skipped', {
+        index: node.index,
+        issues: node.issues,
+        type: node.type,
+      });
+    }
 
     return { status: 'modified', catalogHash: parsed.catalogHash, nodes: parsed.nodes };
   } catch (error) {
@@ -151,6 +198,10 @@ export async function getNodeCatalog(input: GetNodeCatalogInput): Promise<Remote
 
     if (axios.isAxiosError(error)) {
       const status = error.response?.status;
+      logMain('error', 'node_catalog_request_failed', {
+        code: error.code ?? 'none',
+        status: status ?? 0,
+      });
       if (status === 401 || status === 403) {
         throw new NodeCatalogError(
           'CATALOG_SESSION_EXPIRED',

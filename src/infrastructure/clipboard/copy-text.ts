@@ -1,4 +1,12 @@
 export async function copyText(text: string): Promise<boolean> {
+  // Desktop: ghi thẳng vào clipboard hệ thống từ main process. Cách này không phụ thuộc focus,
+  // nên không hỏng khi đang trong dialog (Radix giữ focus nên execCommand copy ra chuỗi rỗng).
+  try {
+    if (await window.studioHost?.system?.writeClipboardText?.(text)) return true;
+  } catch {
+    // Fall through to the browser implementations.
+  }
+
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
@@ -25,9 +33,5 @@ export async function copyText(text: string): Promise<boolean> {
     textarea?.remove();
   }
 
-  try {
-    return (await window.studioHost?.system?.writeClipboardText?.(text)) ?? false;
-  } catch {
-    return false;
-  }
+  return false;
 }

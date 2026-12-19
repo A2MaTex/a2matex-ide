@@ -104,6 +104,19 @@ const studioHost = {
     syncMerged: (sessionId) => ipcRenderer.invoke('studio:cloud-project:merge:sync', sessionId),
     cancelMerge: (sessionId) => ipcRenderer.invoke('studio:cloud-project:merge:cancel', sessionId),
   },
+  privateSharing: {
+    startBuild: (input) => ipcRenderer.invoke('studio:private-sharing:start-build', input),
+    getStatus: (projectId) => ipcRenderer.invoke('studio:private-sharing:get-status', projectId),
+    resolveProductId: (projectId) =>
+      ipcRenderer.invoke('studio:private-sharing:resolve-product', projectId),
+    sendInvitation: (input) => ipcRenderer.invoke('studio:private-sharing:send-invitation', input),
+    cancelInvitation: (invitationId) =>
+      ipcRenderer.invoke('studio:private-sharing:cancel-invitation', invitationId),
+    listEntitlements: (input) =>
+      ipcRenderer.invoke('studio:private-sharing:list-entitlements', input),
+    revokeEntitlement: (input) =>
+      ipcRenderer.invoke('studio:private-sharing:revoke-entitlement', input),
+  },
   project: {
     list: () => ipcRenderer.invoke('studio:project:list'),
     create: (input) => ipcRenderer.invoke('studio:project:create', input),

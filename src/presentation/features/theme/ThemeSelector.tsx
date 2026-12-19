@@ -18,7 +18,7 @@ export function ThemeSelector() {
     <div
       role="radiogroup"
       aria-label="Theme"
-      className="flex rounded-lg border border-border bg-secondary p-0.5"
+      className="flex rounded-lg border border-border bg-secondary p-0.5 text-sm"
     >
       {OPTIONS.map(({ icon: Icon, label, value }) => (
         <button

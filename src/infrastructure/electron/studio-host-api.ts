@@ -20,6 +20,20 @@ import type {
   ProjectMergeSessionSummary,
   ResolveProjectMergeInput,
 } from '@application/project/project-merge.types';
+import type {
+  ListEntitlementsInput,
+  PrivateSharingErrorCode,
+  PrivateSharingErrorDetails,
+  RevokeEntitlementInput,
+  SendInvitationInput,
+  StartPrivateBuildInput,
+} from '@application/private-sharing/private-sharing';
+import type {
+  PrivateStatus,
+  Invitation,
+  Paged,
+  PrivateEntitlement,
+} from '@domain/private-sharing/private-sharing';
 import type { SyncProjectResult } from '@application/project/project-cloud';
 import type { HostInfo } from '@application/system/host-gateway';
 import type { NodeCatalogSnapshot } from '@domain/node-catalog/node-catalog';
@@ -59,6 +73,7 @@ import type {
 
 export interface HostError<TCode extends string = string> {
   code: TCode;
+  details?: PrivateSharingErrorDetails;
   httpStatus?: number;
   message: string;
   projectSnapshot?: ProjectSnapshot;
@@ -183,6 +198,25 @@ export interface StudioHostApi {
     ): Promise<HostResult<ProjectMergeSession, CloudProjectErrorCode>>;
     syncMerged(sessionId: string): Promise<HostResult<ProjectMergeSession, CloudProjectErrorCode>>;
     cancelMerge(sessionId: string): Promise<HostResult<void, CloudProjectErrorCode>>;
+  };
+  privateSharing: {
+    startBuild(
+      input: StartPrivateBuildInput,
+    ): Promise<HostResult<{ submissionId: string }, PrivateSharingErrorCode>>;
+    getStatus(projectId: string): Promise<HostResult<PrivateStatus, PrivateSharingErrorCode>>;
+    resolveProductId(
+      projectId: string,
+    ): Promise<HostResult<string | null, PrivateSharingErrorCode>>;
+    sendInvitation(
+      input: SendInvitationInput,
+    ): Promise<HostResult<Invitation, PrivateSharingErrorCode>>;
+    cancelInvitation(invitationId: string): Promise<HostResult<void, PrivateSharingErrorCode>>;
+    listEntitlements(
+      input: ListEntitlementsInput,
+    ): Promise<HostResult<Paged<PrivateEntitlement>, PrivateSharingErrorCode>>;
+    revokeEntitlement(
+      input: RevokeEntitlementInput,
+    ): Promise<HostResult<void, PrivateSharingErrorCode>>;
   };
   project: {
     create(input: CreateProjectInput): Promise<HostResult<ProjectSnapshot, ProjectErrorCode>>;

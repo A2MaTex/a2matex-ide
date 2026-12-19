@@ -25,6 +25,8 @@ import { registerSystemHandlers } from '@electron/main/ipc/register-system-handl
 import { loadApiConfig } from '@electron/main/config/api-config';
 import { loadAdbConfig } from '@electron/main/config/adb-config';
 import { logMain } from '@electron/main/logger';
+import { registerPrivateSharingHandlers } from '@electron/main/ipc/register-private-sharing-handlers';
+import { createPrivateSharingService } from '@electron/main/private-sharing/create-private-sharing-service';
 import { createProjectCloudService } from '@electron/main/project/create-project-cloud-service';
 import { DefaultAndroidInspectorService } from '@electron/main/services/android-inspector/android-inspector-service';
 import {
@@ -262,6 +264,7 @@ app.whenReady().then(() => {
     },
   });
   registerProjectHandlers({ auth, projects });
+  registerPrivateSharingHandlers(createPrivateSharingService({ auth }));
   registerCloudProjectHandlers(
     createProjectCloudService({ auth, cache: cloudCache, merges, projects }),
   );

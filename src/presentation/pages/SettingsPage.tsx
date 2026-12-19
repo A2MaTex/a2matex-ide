@@ -20,7 +20,7 @@ const sections: {
   {
     icon: TerminalSquare,
     title: 'Runtime profiles',
-    detail: 'Runtime integration begins in Phase 4',
+    detail: 'Coming soon',
     status: 'Planned',
   },
   {
