@@ -104,7 +104,7 @@ export function SaveReportConfiguration({
           </Button>
         </div>
       ) : (
-        <>
+        <div className='text-sm'>
           {fields.map((field, index) => (
             <div
               key={field.inputKey}
@@ -278,7 +278,7 @@ export function SaveReportConfiguration({
           >
             Add field
           </Button>
-        </>
+        </div>
       )}
       {reportColumnMismatches(
         workflow.nodes.map((node) =>

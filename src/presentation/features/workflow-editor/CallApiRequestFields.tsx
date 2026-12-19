@@ -87,7 +87,7 @@ export function RequestRows({
   return (
     <div className="space-y-3">
       {rows.map((row, index) => (
-        <div key={row.inputKey} className="space-y-3 rounded-lg border border-border p-3">
+        <div key={row.inputKey} className="space-y-3 rounded-lg border border-border p-3 text-sm">
           <div className="flex items-end gap-2">
             <label className="min-w-0 flex-1 text-xs">
               Field name

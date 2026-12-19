@@ -134,7 +134,7 @@ export function TestRunDialog({
                       description="Fill these once, then copy them to every checked device. You can still change each device afterwards."
                       state={inputs.shared}
                     />
-                    <div className="mt-4 flex justify-end">
+                    <div className="mt-4 flex justify-end text-sm">
                       <Button
                         type="button"
                         size="sm"

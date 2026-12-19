@@ -58,12 +58,12 @@ export function CallApiConfiguration(props: Props) {
           </InfoTooltip>
         </h3>
         {config ? (
-          <>
+          <div className='text-sm'>
             <p className="break-all text-xs">
               {config.method} ·{' '}
               {isCallApiOrigin(config.origin) ? config.origin : 'Set server origin'}
             </p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground py-2">
               {props.draft.bindings.requestPath?.kind === 'LITERAL'
                 ? String(props.draft.bindings.requestPath.value ?? '')
                 : 'Bound path'}
@@ -71,7 +71,7 @@ export function CallApiConfiguration(props: Props) {
             <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
               Configure request
             </Button>
-          </>
+          </div>
         ) : (
           <>
             <p className="text-xs text-destructive">
