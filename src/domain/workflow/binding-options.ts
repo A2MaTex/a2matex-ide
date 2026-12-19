@@ -52,7 +52,13 @@ export function producerDominatesConsumer(
 }
 
 function compatibleField(input: BindingInputDefinition, output: FieldValueSchema) {
-  if (input.valueSchema) return input.valueSchema.type === output.type;
+  if (input.valueSchema)
+    return (
+      input.valueSchema.type === output.type ||
+      Boolean(
+        input.acceptInteger && input.valueSchema.type === 'number' && output.type === 'integer',
+      )
+    );
   const types = input.bindingKinds.NODE_OUTPUT?.literalTypes;
   if (!types || types.length === 0)
     return ['string', 'number', 'integer', 'boolean'].includes(output.type);

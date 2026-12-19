@@ -46,6 +46,7 @@ import { WorkflowInputsDialog } from '@presentation/features/workflow-inputs/Wor
 import { AndroidInspectorPanel } from '@presentation/features/android-inspector/AndroidInspectorPanel';
 import { workflowInputFieldsFromSchema } from '@domain/workflow/workflow-inputs';
 import { useTestRunExecution } from '@presentation/features/test-run/useTestRunExecution';
+import { useAuth } from '@presentation/features/auth/use-auth';
 import {
   useProjectStore,
   useProjectStoreApi,
@@ -106,6 +107,7 @@ function newNodeId(type: string) {
 }
 
 export function MainWorkflowPage() {
+  const { session: authSession } = useAuth();
   const { projectId } = useParams();
   const navigate = useNavigate();
   const projectStore = useProjectStoreApi();
@@ -1318,6 +1320,8 @@ export function MainWorkflowPage() {
               )}
             </button>
             <ProblemsPanel
+              key={`${projectId}:${authSession.status === 'authenticated' ? authSession.account : ''}`}
+              visible={!bottomCollapsed}
               issues={issues}
               revision={session.workingRevision}
               savedRevision={session.savedRevision}

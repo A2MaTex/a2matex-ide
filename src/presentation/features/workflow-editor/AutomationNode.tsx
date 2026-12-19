@@ -27,7 +27,7 @@ export function AutomationNode({ id, data, dragging, selected }: NodeProps<Autom
       data-dragging={dragging}
       data-has-issues={data.issueCount > 0}
       data-selected={selected}
-      data-category={data.nodeType.split('.')[0]}
+      data-category={data.category.toLowerCase()}
       data-node-type={data.nodeType}
       data-run-status={runStatus}
       data-label-mode={data.labelMode}

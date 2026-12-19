@@ -68,6 +68,28 @@ export type RuntimeRunGroupStatus =
 
 export type RuntimeDeviceExecutionStatus = 'QUEUED' | RuntimeRunGroupStatus;
 
+export interface RuntimeReportQuery {
+  runGroupId: string;
+  afterOrdinal?: number;
+  limit?: number;
+}
+
+export interface RuntimeReportPage {
+  runGroupId: string;
+  status: RuntimeRunGroupStatus;
+  columns: Array<{ name: string; type: 'string' | 'number' | 'boolean' }>;
+  devices: Array<{
+    deviceExecutionId: string;
+    adbSerial: string;
+    status: RuntimeDeviceExecutionStatus;
+    report: null | {
+      values: Record<string, string | number | boolean>;
+      updatedAt: string;
+    };
+  }>;
+  nextAfterOrdinal: number | null;
+}
+
 export interface RuntimeRunSummary {
   total: number;
   queued: number;
@@ -345,6 +367,7 @@ export type RuntimeErrorCode =
   | 'RUNTIME_UNKNOWN_ERROR';
 
 export interface RuntimeOperations {
+  reports(query: RuntimeReportQuery, signal: AbortSignal): Promise<RuntimeReportPage>;
   activeRun(): Promise<RuntimeRunLookupResult>;
   artifactPreview(artifactId: string, signal: AbortSignal): Promise<RuntimeArtifactPreview>;
   ackObservation(observationId: string, version: number): void;

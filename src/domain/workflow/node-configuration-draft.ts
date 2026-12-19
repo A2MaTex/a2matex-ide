@@ -1,3 +1,4 @@
+import { validateSaveReportConfiguration } from './save-report';
 import { CALL_API_TYPE } from './call-api.constants';
 import { validateCallApiConfiguration } from './call-api';
 import {
@@ -113,7 +114,9 @@ export function createNodeConfigurationDraft(
     inputSchema: structuredClone(inputSchema),
     bindingInputs,
     bindings:
-      definition?.type === FIND_ITEM_TYPE || definition?.type === CALL_API_TYPE
+      definition?.type === FIND_ITEM_TYPE ||
+      definition?.type === CALL_API_TYPE ||
+      definition?.saveReport
         ? bindings
         : withBindingDefaults(bindingInputs, bindings, Boolean(definition?.targeting)),
     errorPolicy: node.errorPolicy,
@@ -207,7 +210,15 @@ export function validateNodeConfigurationDraft(
       })),
     );
   }
-  if (definition.callApi) {
+  if (definition.saveReport) {
+    issues.push(
+      ...validateSaveReportConfiguration(
+        draft.config,
+        draft.bindings,
+        definition.saveReport.bindingKinds,
+      ),
+    );
+  } else if (definition.callApi) {
     issues.push(...validateCallApiConfiguration(draft.config, draft.bindings));
     if (
       draft.retryPolicy &&
@@ -245,7 +256,7 @@ export function validateNodeConfigurationDraft(
   }
 
   const inputs: Record<string, BindingInputDefinition> =
-    definition.type === FIND_ITEM_TYPE || definition.callApi
+    definition.type === FIND_ITEM_TYPE || definition.callApi || definition.saveReport
       ? bindingInputsFor(definition, draft.config)
       : { ...draft.bindingInputs };
   if (definition.switch) {
@@ -318,7 +329,7 @@ export function validateNodeConfigurationDraft(
     }
   }
 
-  for (const [field, input] of Object.entries(inputs)) {
+  for (const [field, input] of Object.entries(definition.saveReport ? {} : inputs)) {
     for (const message of validateWorkflowBinding(draft.bindings[field], input)) {
       issues.push({
         field,
@@ -328,7 +339,7 @@ export function validateNodeConfigurationDraft(
       });
     }
   }
-  for (const field of Object.keys(draft.bindings)) {
+  for (const field of Object.keys(definition.saveReport ? {} : draft.bindings)) {
     if (!Object.hasOwn(inputs, field)) {
       issues.push({
         field,
@@ -406,7 +417,7 @@ export function configurationCommitPayload(
     nodeId: draft.nodeId,
     baseRevision: draft.baseRevision,
     config:
-      definition.type === FIND_ITEM_TYPE || definition.callApi
+      definition.type === FIND_ITEM_TYPE || definition.callApi || definition.saveReport
         ? structuredClone(draft.config)
         : definition.configSchema
           ? {
@@ -415,7 +426,7 @@ export function configurationCommitPayload(
             }
           : structuredClone(draft.config),
     bindings:
-      definition.type === FIND_ITEM_TYPE || definition.callApi
+      definition.type === FIND_ITEM_TYPE || definition.callApi || definition.saveReport
         ? structuredClone(draft.bindings)
         : withBindingDefaults(draft.bindingInputs, draft.bindings, Boolean(definition.targeting)),
     errorPolicy: draft.errorPolicy,

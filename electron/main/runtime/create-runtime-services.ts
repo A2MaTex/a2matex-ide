@@ -34,6 +34,16 @@ export function createRuntimeServices(manager: RuntimeProcessManager): RuntimeOp
   const controls = new RuntimeControlManager(manager);
   const observations = new RuntimeObservationManager(manager, controls);
   return {
+    reports: (query, signal) =>
+      manager.withReadyRuntime(async (client) => {
+        if (signal.aborted)
+          throw new RuntimeError(
+            'RUNTIME_REQUEST_CANCELLED',
+            'The report read was cancelled.',
+            false,
+          );
+        return client.reports(query, signal);
+      }),
     activeRun: () => manager.withReadyRuntime((client) => client.activeRun()),
     artifactPreview: async (artifactId, signal) => {
       const acquired = await manager.acquireReadySession();
@@ -66,7 +76,9 @@ export function createRuntimeServices(manager: RuntimeProcessManager): RuntimeOp
           new Set(
             info.supportedNodes
               .filter(
-                (node) => node.type !== 'network.http.request' || node.runtimeHandler === node.type,
+                (node) =>
+                  !['network.http.request', 'flow.save_report'].includes(node.type) ||
+                  node.runtimeHandler === node.type,
               )
               .map((node) => node.type),
           ),
@@ -80,7 +92,9 @@ export function createRuntimeServices(manager: RuntimeProcessManager): RuntimeOp
           new Set(
             info.supportedNodes
               .filter(
-                (node) => node.type !== 'network.http.request' || node.runtimeHandler === node.type,
+                (node) =>
+                  !['network.http.request', 'flow.save_report'].includes(node.type) ||
+                  node.runtimeHandler === node.type,
               )
               .map((node) => node.type),
           ),

@@ -92,7 +92,10 @@ export function compatibleWorkflowInputNames(
   return workflowInputFieldsFromSchema(schema).flatMap((field) => {
     if (!input.valueSchema) return [field.name];
     if (input.required && !field.required) return [];
-    return field.type === input.valueSchema.type ? [field.name] : [];
+    return field.type === input.valueSchema.type ||
+      (input.acceptInteger && input.valueSchema.type === 'number' && field.type === 'integer')
+      ? [field.name]
+      : [];
   });
 }
 

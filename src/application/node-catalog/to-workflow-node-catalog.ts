@@ -1,3 +1,4 @@
+import { NODE_PRESENTATION } from '@shared/config/node-presentation';
 import type { CatalogNodeDefinition } from '@domain/node-catalog/node-catalog';
 import { ANDROID_SELECTOR_V1_FORMAT } from '@domain/android-inspector/android-selector';
 import {
@@ -25,29 +26,6 @@ const CATEGORY_LABELS: Record<CatalogNodeDefinition['category'], string> = {
 };
 
 const START_NODE_TYPES = new Set(['flow.start', 'trigger.start']);
-
-const NODE_ICONS: Record<string, string> = {
-  'flow.start': 'play',
-  'flow.end': 'square',
-  'flow.delay': 'timer',
-  'flow.switch': 'git-branch',
-  'flow.set_variable': 'variable',
-  'flow.wait_for_variable': 'hourglass',
-  'android.tap': 'mouse-pointer-click',
-  'android.input_text': 'keyboard',
-  'android.read_text': 'text-search',
-  'android.check_element': 'scan-search',
-  'android.find_item': 'scan-search',
-  'android.key_event': 'keyboard',
-  'android.launch_app': 'smartphone',
-  'android.long_press': 'hand',
-  'android.press_back': 'arrow-left',
-  'android.press_home': 'house',
-  'android.screenshot': 'camera',
-  'android.swipe': 'move',
-  'network.http.request': 'globe',
-  'utility.log': 'message-square-text',
-};
 
 const flowInput: PortDefinition = {
   name: 'in',
@@ -315,8 +293,11 @@ export function toWorkflowNodeCatalog(nodes: readonly CatalogNodeDefinition[]): 
       version: 1,
       displayName: node.displayName,
       description: node.description,
-      category: CATEGORY_LABELS[node.category],
-      icon: NODE_ICONS[node.type] ?? 'workflow',
+      // Older scoped caches still classify these stable types as Flow.
+      category: ['flow.set_variable', 'flow.save_report'].includes(node.type)
+        ? CATEGORY_LABELS.UTILITY
+        : CATEGORY_LABELS[node.category],
+      icon: NODE_PRESENTATION[node.type]?.icon ?? 'workflow',
       connectionInputs: START_NODE_TYPES.has(node.type) ? [] : [flowInput],
       connectionOutputs: node.outputPorts.ports.length > 0 || switchNode ? [flowOutput] : [],
       inputVariables: toVariableSchema(node.inputSchema),
@@ -328,6 +309,16 @@ export function toWorkflowNodeCatalog(nodes: readonly CatalogNodeDefinition[]): 
             callApi: {
               bindingKinds: bindingKinds(
                 node.inputSchema.dynamicInputs.requestValue.bindingKinds,
+                allBindingKinds,
+              ),
+            },
+          }
+        : {}),
+      ...(node.type === 'flow.save_report' && node.inputSchema.dynamicInputs?.reportValue
+        ? {
+            saveReport: {
+              bindingKinds: bindingKinds(
+                node.inputSchema.dynamicInputs.reportValue.bindingKinds,
                 allBindingKinds,
               ),
             },

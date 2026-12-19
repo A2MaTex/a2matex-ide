@@ -142,9 +142,7 @@ describe('T27 inspector', () => {
     const props = inspector();
     const source = screen.getByLabelText('Y value source');
     expectSourceChoices(source);
-    expect((screen.getByLabelText('x node output') as HTMLSelectElement).value).toBe(
-      'producer\u0000durationMs',
-    );
+    expect(screen.getByLabelText('x node output')).toHaveProperty('value', 'Delay · durationMs');
     expect(screen.getByText(/X: Node output · Delay · durationMs/)).toBeTruthy();
     selectSource(source, 'NODE_OUTPUT');
     const output = screen.getByLabelText('y node output');
@@ -152,8 +150,13 @@ describe('T27 inspector', () => {
     expect(screen.queryByRole('option', { name: /Unavailable/ })).toBeNull();
     expect(screen.queryByText(/Saved output/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
-    fireEvent.change(output, { target: { value: 'producer\u0000durationMs' } });
-    expect(output).toHaveProperty('value', 'producer\u0000durationMs');
+    fireEvent.focus(output);
+    fireEvent.click(
+      within(screen.getByRole('listbox', { name: 'Node outputs' })).getByRole('option', {
+        name: 'Delay · durationMs',
+      }),
+    );
+    expect(output).toHaveProperty('value', 'Delay · durationMs');
 
     selectSource(source, 'GLOBAL_VARIABLE');
     fireEvent.change(screen.getByLabelText('y variable name'), { target: { value: 'newY' } });
@@ -596,9 +599,12 @@ it('shows readable Switch errors for every source and names invalid branches wit
       }),
     ]),
   );
-  fireEvent.change(screen.getByLabelText('Compare with workflow input'), {
-    target: { value: 'shopName' },
-  });
+  fireEvent.focus(screen.getByLabelText('Compare with workflow input'));
+  fireEvent.click(
+    within(screen.getByRole('listbox', { name: 'Workflow inputs' })).getByRole('option', {
+      name: 'shopName',
+    }),
+  );
   expect(screen.queryByText('Select a workflow input.')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   expect(ui.execute).toHaveBeenCalledWith(

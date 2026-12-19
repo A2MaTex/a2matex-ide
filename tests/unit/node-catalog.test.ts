@@ -1,3 +1,5 @@
+import reportFixtureText from '../fixtures/save-report-parity.json?raw';
+import type ReportFixture from '../fixtures/save-report-parity.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -59,6 +61,28 @@ function setup(cache?: NodeCatalogCache) {
 }
 
 describe('cache-first node catalog', () => {
+  it('keeps cached report nodes usable when a refreshed mixed catalog is malformed', async () => {
+    const fixture: typeof ReportFixture = JSON.parse(reportFixtureText);
+    const reportNodes = parseNodeCatalogResponse({
+      statusCode: 200,
+      data: { catalogHash: 'b'.repeat(64), nodes: [fixture.definition] },
+    }).nodes;
+    const cached = { ...snapshot, nodes: [...snapshot.nodes, ...reportNodes] };
+    const cache = { read: vi.fn().mockResolvedValue(cached), write: vi.fn() };
+    const { service, remote } = setup(cache);
+    expect((await service.load('0.4.0')).nodes).toEqual(cached.nodes);
+    const malformed = structuredClone(fixture.definition);
+    malformed.inputSchema.dynamicInputs.reportValue.valueTypeFrom = 'unexpected';
+    remote.fetch.mockImplementation(async () =>
+      parseNodeCatalogResponse({
+        statusCode: 200,
+        data: { catalogHash: 'c'.repeat(64), nodes: [malformed] },
+      }),
+    );
+    expect((await service.refresh('0.4.0')).nodes).toEqual(cached.nodes);
+    expect(cache.write).not.toHaveBeenCalled();
+  });
+
   it('restores a saved account with the actual auth service while the Backend is offline', async () => {
     const authRemote = {
       login: vi.fn(),

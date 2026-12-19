@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type BottomPanelTab = 'problems' | 'output' | 'diagnostics';
+export type BottomPanelTab = 'problems' | 'output' | 'diagnostics' | 'results';
 
 export interface NodeDefinitionTarget {
   type: string;

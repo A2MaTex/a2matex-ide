@@ -1,0 +1,137 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "delay",
+        "type": "flow.delay",
+        "config": {},
+        "bindings": {
+          "durationMs": {
+            "kind": "LITERAL",
+            "value": 0
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "report",
+        "type": "flow.save_report",
+        "config": {
+          "fields": [
+            {
+              "name": "Product name",
+              "type": "string",
+              "inputKey": "value1"
+            },
+            {
+              "name": "Shop name",
+              "type": "string",
+              "inputKey": "value2"
+            },
+            {
+              "name": "Upload successful",
+              "type": "boolean",
+              "inputKey": "value3"
+            },
+            {
+              "name": "Elapsed ms",
+              "type": "number",
+              "inputKey": "value4"
+            },
+            {
+              "name": "Batch name",
+              "type": "string",
+              "inputKey": "value5"
+            }
+          ]
+        },
+        "bindings": {
+          "value1": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "productName"
+          },
+          "value2": {
+            "kind": "LITERAL",
+            "value": "Demo shop"
+          },
+          "value3": {
+            "kind": "LITERAL",
+            "value": true
+          },
+          "value4": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "delay",
+            "field": "durationMs"
+          },
+          "value5": {
+            "kind": "LITERAL",
+            "value": "Demo batch"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "delay"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "delay",
+        "sourcePort": "success",
+        "targetNodeId": "report"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "report",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "productName": {
+        "type": "string"
+      }
+    },
+    "required": ["productName"],
+    "additionalProperties": false
+  }
+}

@@ -20,6 +20,7 @@ import {
 } from '@domain/workflow/workflow-inputs';
 import type { JsonValue } from '@shared/types/json-value';
 import { BindingSourceSelect } from './BindingSourceSelect';
+import { BindingReferenceField } from './BindingReferenceField';
 import { SchemaValueField } from '@presentation/features/workflow-editor/SchemaValueField';
 import { InfoTooltip } from '@presentation/components/ui/info-tooltip';
 import {
@@ -44,6 +45,7 @@ interface BindingSourceFieldProps {
   showDefaultLiteral?: boolean;
   literalPlaceholder?: string;
   maskLiteral?: boolean;
+  allowEmptyText?: boolean;
   numericEdit?: { text: string; onChange(text: string): void };
 }
 
@@ -124,6 +126,7 @@ export function BindingSourceField({
   showDefaultLiteral = false,
   literalPlaceholder,
   maskLiteral = false,
+  allowEmptyText = false,
   numericEdit,
 }: BindingSourceFieldProps) {
   const [revealed, setRevealed] = useState(false);
@@ -256,6 +259,7 @@ export function BindingSourceField({
         <div>
           <SchemaValueField
             hideLabel
+            allowEmptyText={allowEmptyText}
             secret={maskLiteral && !revealed}
             id={`${id}-literal`}
             name={input.name}
@@ -345,51 +349,40 @@ export function BindingSourceField({
               Create run input &ldquo;{suggestedWorkflowInput.name}&rdquo;
             </button>
           ) : (
-            <select
-              aria-label={`${input.name} workflow input`}
+            <BindingReferenceField
+              id={`${id}-literal`}
+              label={`${input.name} workflow input`}
+              menuLabel="Workflow inputs"
               value={
                 typeof selectedBinding?.inputName === 'string' ? selectedBinding.inputName : ''
               }
-              onChange={(event) => onChange({ kind, inputName: event.target.value })}
-              className={inputClass}
-            >
-              <option value="">Select workflow input…</option>
-              {typeof selectedBinding?.inputName === 'string' &&
-              selectedBinding.inputName &&
-              !workflowInputs.includes(selectedBinding.inputName) ? (
-                <option value={selectedBinding.inputName} disabled>
-                  Saved input unavailable
-                </option>
-              ) : null}
-              {workflowInputs.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
+              options={workflowInputs.map((name) => ({ value: name, label: name }))}
+              placeholder="Select workflow input…"
+              emptyMessage="No matching workflow inputs."
+              invalid={errors.length > 0}
+              onChange={(inputName) => onChange({ kind, inputName })}
+            />
           )}
         </div>
       ) : kind === 'NODE_OUTPUT' ? (
         <div>
-          <select
-            aria-label={`${input.name} node output`}
+          <BindingReferenceField
+            id={`${id}-literal`}
+            label={`${input.name} node output`}
+            menuLabel="Node outputs"
             value={outputAvailable ? selectedOutput : ''}
-            onChange={(event) => {
-              const [nodeId, field] = event.target.value.split('\u0000');
+            options={outputOptions.map((option) => ({
+              value: `${option.nodeId}\u0000${option.field}`,
+              label: `${option.nodeLabel} · ${option.field}`,
+            }))}
+            placeholder="Select node output…"
+            emptyMessage="No matching node outputs."
+            invalid={errors.length > 0}
+            onChange={(value) => {
+              const [nodeId, field] = value.split('\u0000');
               onChange({ kind, nodeId: nodeId ?? '', field: field ?? '' });
             }}
-            className={inputClass}
-          >
-            <option value="">Select node output…</option>
-            {outputOptions.map((option) => (
-              <option
-                key={`${option.nodeId}:${option.field}`}
-                value={`${option.nodeId}\u0000${option.field}`}
-              >
-                {option.nodeLabel} · {option.field}
-              </option>
-            ))}
-          </select>
+          />
           {selectedOutput && !outputAvailable ? (
             <p className="mt-1 text-[11px] leading-4 text-destructive">
               This output is no longer available. Select another node and output.
@@ -397,20 +390,18 @@ export function BindingSourceField({
           ) : null}
         </div>
       ) : kind === 'FLOW_VARIABLE' || kind === 'GLOBAL_VARIABLE' ? (
-        <div>
-          <input
-            aria-label={`${input.name} variable name`}
-            list={`${id}-variables`}
-            value={typeof selectedBinding?.name === 'string' ? selectedBinding.name : ''}
-            onChange={(event) => onChange({ kind, name: event.target.value })}
-            className={inputClass}
-          />
-          <datalist id={`${id}-variables`}>
-            {suggestions.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
-        </div>
+        <BindingReferenceField
+          id={`${id}-literal`}
+          label={`${input.name} variable name`}
+          menuLabel={kind === 'FLOW_VARIABLE' ? 'Flow variables' : 'Run-group variables'}
+          value={typeof selectedBinding?.name === 'string' ? selectedBinding.name : ''}
+          options={suggestions.map((name) => ({ value: name, label: name }))}
+          allowCustomValue
+          placeholder="Enter or choose a variable"
+          emptyMessage="No suggestions. Enter a variable name."
+          invalid={errors.length > 0}
+          onChange={(name) => onChange({ kind, name })}
+        />
       ) : null}
       {!showSchemaLiteral &&
         errors.map((message) => (

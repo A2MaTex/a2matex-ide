@@ -1,3 +1,7 @@
+import { toWorkflowNodeCatalog } from '@application/node-catalog/to-workflow-node-catalog';
+import { AddConnectedNodePanel } from '@presentation/features/workflow-editor/AddConnectedNodePanel';
+import reportFixtureText from '../fixtures/save-report-parity.json?raw';
+import type ReportFixture from '../fixtures/save-report-parity.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect } from 'react';
@@ -56,6 +60,63 @@ function PaletteConsumer({ onAdd = vi.fn() }: { onAdd?: () => void }) {
 }
 
 describe('entry-page catalog/project sync and offline palette', () => {
+  it('groups stable utility types and hides deferred nodes in both cached add menus', () => {
+    const reportFixture: typeof ReportFixture = JSON.parse(reportFixtureText);
+    const report = toWorkflowNodeCatalog(
+      parseNodeCatalogResponse({
+        statusCode: 200,
+        data: { catalogHash: 'b'.repeat(64), nodes: [reportFixture.definition] },
+      }).nodes,
+    )[0]!;
+    const setVariable = { ...report, type: 'flow.set_variable', displayName: 'Set Variable' };
+    const log = { ...report, type: 'utility.log', displayName: 'Log' };
+    const wait = { ...report, type: 'flow.wait_variable', displayName: 'Wait for Variable' };
+    const cached = toWorkflowNodeCatalog([
+      {
+        ...saved.nodes[0]!,
+        type: 'flow.set_variable',
+        displayName: 'Set Variable',
+        category: 'FLOW',
+      },
+    ]);
+    expect(cached[0]!.category).toBe('Utility');
+    expect(report.category).toBe('Utility');
+    const catalog = [report, setVariable, log, wait];
+    const onAdd = vi.fn();
+    const palette = render(
+      <NodePalette
+        catalog={catalog}
+        status="ready"
+        error={null}
+        startNodeExists={false}
+        onRetry={vi.fn()}
+        onAdd={onAdd}
+        expanded
+        onExpandedChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Utility', { exact: true })).toBeTruthy();
+    expect(screen.queryByText('Wait for Variable', { exact: true })).toBeNull();
+    expect(screen.queryByText('Log', { exact: true })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Report', exact: true }));
+    expect(onAdd).toHaveBeenCalledWith(report);
+    palette.unmount();
+    render(
+      <AddConnectedNodePanel
+        catalog={catalog}
+        sourcePort={report.connectionOutputs![0]!}
+        position={{ x: 0, y: 0 }}
+        onChoose={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Save Report', { exact: true })).toBeTruthy();
+    expect(screen.getByText('Set Variable', { exact: true })).toBeTruthy();
+    expect(screen.queryByText('Wait for Variable', { exact: true })).toBeNull();
+    expect(screen.queryByText('Log', { exact: true })).toBeNull();
+    expect(catalog).toHaveLength(4);
+  });
+
   it('starts both refreshes independently, keeps cached nodes enabled, and retries both with Sync', async () => {
     const pending = deferred<NodeCatalogSnapshot>();
     const client = {

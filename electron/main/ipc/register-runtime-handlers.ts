@@ -15,6 +15,8 @@ import {
   runtimeStartRunInputSchema,
   runtimeUuidV4Schema,
   runtimeValidationInputSchema,
+  runtimeReportInputSchema,
+  runtimeReportCancelSchema,
 } from '@application/runtime/runtime.schema';
 import type {
   RuntimeCompilationInput,
@@ -89,6 +91,7 @@ export function registerRuntimeHandlers(
 ) {
   const observations = new Map<number, string>();
   const activePreviews = new Map<number, { controller: AbortController; requestId: string }>();
+  const activeReports = new Map<number, { controller: AbortController; requestId: string }>();
 
   const stopSenderObservation = (senderId: number) => {
     const observationId = observations.get(senderId);
@@ -97,6 +100,46 @@ export function registerRuntimeHandlers(
   };
 
   register(IPC_CHANNELS.runtimeGetStatus, async () => runtime.getStatus());
+  register(IPC_CHANNELS.runtimeGetRunReports, async (event, rawInput) => {
+    const input = runtimeReportInputSchema.safeParse(rawInput);
+    if (!input.success)
+      throw new RuntimeError(
+        'RUNTIME_INVALID_REQUEST',
+        'A valid report request is required.',
+        false,
+      );
+    const { requestId, ...query } = input.data;
+    const senderId = event.sender.id;
+    activeReports.get(senderId)?.controller.abort();
+    const controller = new AbortController();
+    activeReports.set(senderId, { controller, requestId });
+    const onDestroyed = () => controller.abort();
+    event.sender.once('destroyed', onDestroyed);
+    try {
+      const page = await runtime.reports(query, controller.signal);
+      if (controller.signal.aborted)
+        throw new RuntimeError(
+          'RUNTIME_REQUEST_CANCELLED',
+          'The report read was cancelled.',
+          false,
+        );
+      return page;
+    } finally {
+      event.sender.removeListener('destroyed', onDestroyed);
+      if (activeReports.get(senderId)?.controller === controller) activeReports.delete(senderId);
+    }
+  });
+  register(IPC_CHANNELS.runtimeCancelRunReports, async (event, rawInput) => {
+    const input = runtimeReportCancelSchema.safeParse(rawInput);
+    if (!input.success)
+      throw new RuntimeError(
+        'RUNTIME_INVALID_REQUEST',
+        'A valid report request ID is required.',
+        false,
+      );
+    const active = activeReports.get(event.sender.id);
+    if (active?.requestId === input.data.requestId) active.controller.abort();
+  });
   register(IPC_CHANNELS.runtimeValidate, async (_event, rawInput) => {
     const input = runtimeValidationInputSchema.safeParse(rawInput);
     if (!input.success) {
@@ -325,6 +368,8 @@ export function registerRuntimeHandlers(
   });
   register(IPC_CHANNELS.runtimeShutdown, async () => {
     runtime.suppressAutomaticWork();
+    for (const report of activeReports.values()) report.controller.abort();
+    activeReports.clear();
     for (const preview of activePreviews.values()) preview.controller.abort();
     activePreviews.clear();
     for (const senderId of observations.keys()) stopSenderObservation(senderId);
@@ -333,6 +378,9 @@ export function registerRuntimeHandlers(
   });
 
   const unsubscribeStatus = runtime.onStatusChanged((status) => {
+    if (['STOPPING', 'STOPPED', 'FAILED'].includes(status.state)) {
+      for (const report of activeReports.values()) report.controller.abort();
+    }
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) window.webContents.send(IPC_CHANNELS.runtimeStatusChanged, status);
     }
@@ -345,6 +393,7 @@ export function registerRuntimeHandlers(
     }
   });
   return () => {
+    for (const report of activeReports.values()) report.controller.abort();
     for (const preview of activePreviews.values()) preview.controller.abort();
     for (const senderId of observations.keys()) stopSenderObservation(senderId);
     unsubscribeStatus();

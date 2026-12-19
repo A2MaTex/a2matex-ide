@@ -29,6 +29,13 @@ export const catalogObjectSchema = z
         z.union([
           z
             .object({
+              bindingKeyFrom: z.literal('config.fields[].inputKey'),
+              valueTypeFrom: z.literal('config.fields[].type'),
+              bindingKinds: z.record(bindingKindSchema, z.record(z.string(), z.json())),
+            })
+            .strict(),
+          z
+            .object({
               bindingKeysFrom: z.tuple([
                 z.literal('config.query[].inputKey'),
                 z.literal('config.headers[].inputKey'),

@@ -13,6 +13,7 @@ import {
   FIND_ITEM_TYPE,
   validateFindConfiguration,
 } from '@domain/android-inspector/find-item-config';
+import { validateSaveReportConfiguration } from './save-report';
 import { defaultNodeValuesFor, findNodeDefinition } from '@domain/workflow/node-catalog';
 import {
   bindingInputsFor,
@@ -259,18 +260,24 @@ export function applyWorkflowCommand(
           )
         : false;
       if (
-        definition.type === FIND_ITEM_TYPE
-          ? validateFindConfiguration(
+        definition.saveReport
+          ? validateSaveReportConfiguration(
               command.payload.config,
               command.payload.bindings,
-              definition.findItem,
+              definition.saveReport.bindingKinds,
             ).length > 0
-          : definition.callApi
-            ? validateCallApiConfiguration(command.payload.config, command.payload.bindings)
-                .length > 0
-            : hasUnknownConfig ||
-              (definition.configSchema &&
-                validateObjectValue(definition.configSchema, configForValidation).length > 0)
+          : definition.type === FIND_ITEM_TYPE
+            ? validateFindConfiguration(
+                command.payload.config,
+                command.payload.bindings,
+                definition.findItem,
+              ).length > 0
+            : definition.callApi
+              ? validateCallApiConfiguration(command.payload.config, command.payload.bindings)
+                  .length > 0
+              : hasUnknownConfig ||
+                (definition.configSchema &&
+                  validateObjectValue(definition.configSchema, configForValidation).length > 0)
       ) {
         throw new WorkflowCommandError(
           'INVALID_NODE_CONFIGURATION',

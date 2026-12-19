@@ -1,3 +1,5 @@
+import { compareNodePresentation } from '@shared/config/node-presentation';
+import { isAuthoringNode } from '@domain/workflow/node-catalog';
 import { Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -34,15 +36,13 @@ export function AddConnectedNodePanel({
   const choices = useMemo(
     () =>
       catalog
-        .filter((definition) => !definition.deprecation)
+        .filter((definition) => !definition.deprecation && isAuthoringNode(definition))
         .flatMap((definition) =>
           connectionInputsFor(definition)
             .filter((input) => portsAreCompatible(sourcePort, input))
             .map((input) => ({ definition, input })),
         )
-        .sort((left, right) =>
-          left.definition.displayName.localeCompare(right.definition.displayName),
-        ),
+        .sort((left, right) => compareNodePresentation(left.definition, right.definition)),
     [catalog, sourcePort],
   );
   const filteredChoices = choices.filter((choice) =>
@@ -96,7 +96,10 @@ export function AddConnectedNodePanel({
             className="group flex w-full items-center gap-2 rounded-md bg-background px-2 py-2 text-left hover:bg-accent"
             title={choice.definition.description}
           >
-            <span className="grid size-7 shrink-0 place-items-center rounded bg-secondary text-cyan-400">
+            <span
+              data-category={choice.definition.category.toLowerCase()}
+              className="node-icon grid size-7 shrink-0 place-items-center rounded bg-secondary text-cyan-400"
+            >
               <NodeIcon icon={choice.definition.icon} className="size-3.5" />
             </span>
             <span className="min-w-0 flex-1">

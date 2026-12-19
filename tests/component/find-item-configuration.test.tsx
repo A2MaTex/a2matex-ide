@@ -249,11 +249,14 @@ describe('T31 simple Find authoring', () => {
     for (const type of ['android.tap', 'android.long_press']) {
       const action = workflow.nodes.find((n) => n.type === type)!;
       const ui = inspector({ node: action });
+      const output = screen.getByLabelText('x node output');
+      fireEvent.focus(output);
       expect(
-        [...screen.getByLabelText('x node output').querySelectorAll('option')].some(
-          (o) => o.value === `${node.id}\u0000x`,
-        ),
-      ).toBe(true);
+        within(screen.getByRole('listbox', { name: 'Node outputs' })).getByRole('option', {
+          name: 'Find Item · x',
+        }),
+      ).toBeTruthy();
+      fireEvent.keyDown(output, { key: 'Escape' });
       const bypass = {
         ...workflow,
         edges: [
@@ -265,9 +268,9 @@ describe('T31 simple Find authoring', () => {
       expect(screen.getByLabelText('x node output')).toHaveProperty('value', '');
       expect(screen.queryByRole('option', { name: /Unavailable/ })).toBeNull();
       expect(
-        within(screen.getByLabelText('x node output').parentElement!).getByText(
-          'This output is no longer available. Select another node and output.',
-        ),
+        within(
+          screen.getByLabelText('x node output').closest('.binding-field') as HTMLElement,
+        ).getByText('This output is no longer available. Select another node and output.'),
       ).toBeTruthy();
       ui.unmount();
     }

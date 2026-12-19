@@ -1,3 +1,5 @@
+import { compareNodeCategories, compareNodePresentation } from '@shared/config/node-presentation';
+import { isAuthoringNode } from '@domain/workflow/node-catalog';
 import {
   ChevronsDownUp,
   ChevronsUpDown,
@@ -64,7 +66,7 @@ export function NodePalette({
   const setQuery = useEditorStore((state) => state.setPaletteQuery);
   const openHelp = useEditorStore((state) => state.openHelp);
   const categories = useMemo(
-    () => [...new Set(catalog.map((node) => node.category))].sort((a, b) => a.localeCompare(b)),
+    () => [...new Set(catalog.map((node) => node.category))].sort(compareNodeCategories),
     [catalog],
   );
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set());
@@ -75,7 +77,9 @@ export function NodePalette({
     () =>
       catalog.filter(
         (node) =>
-          !(startNodeExists && node.type === 'flow.start') && matchesQuery(node, normalizedQuery),
+          isAuthoringNode(node) &&
+          !(startNodeExists && node.type === 'flow.start') &&
+          matchesQuery(node, normalizedQuery),
       ),
     [catalog, normalizedQuery, startNodeExists],
   );
@@ -216,7 +220,7 @@ export function NodePalette({
             {categories.map((category) => {
               const nodes = matchingNodes
                 .filter((node) => node.category === category)
-                .sort((left, right) => left.displayName.localeCompare(right.displayName));
+                .sort(compareNodePresentation);
               if (nodes.length === 0) return null;
 
               const expanded = normalizedQuery ? true : !collapsedCategories.has(category);
@@ -271,7 +275,7 @@ export function NodePalette({
                             aria-describedby={`node-tip-${node.type}-${node.version}`}
                           >
                             <span
-                              data-category={node.type.split('.')[0]}
+                              data-category={node.category.toLowerCase()}
                               className="node-icon grid size-7 shrink-0 place-items-center rounded-md bg-secondary text-cyan-400 group-hover:bg-primary/10"
                             >
                               <NodeIcon icon={node.icon} className="size-3.5" />

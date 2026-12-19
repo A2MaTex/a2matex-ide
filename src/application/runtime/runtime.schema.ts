@@ -4,6 +4,15 @@ import { jsonObjectValueSchema } from '@domain/schema/json-value-schema';
 
 import { workflowValidationOutputSchema } from '@application/workflow-validation/workflow-validation.schema';
 import { nodeMessageSchema } from '@domain/workflow/node-messages';
+import { SAVE_REPORT_TYPES } from '@domain/workflow/save-report.constants';
+import {
+  NODE_FIELD_NAME_MAX_LENGTH,
+  WORKFLOW_INPUT_MAX_FIELDS,
+} from '@domain/workflow/call-api.constants';
+import {
+  RUNTIME_REPORT_MAX_PAGE_SIZE,
+  RUNTIME_REPORT_PAGE_SIZE,
+} from '@application/runtime/runtime-report.constants';
 
 const jsonObjectSchema = jsonObjectValueSchema;
 export const runtimeUuidV4Schema = z
@@ -121,6 +130,99 @@ export const runtimeDeviceExecutionStatusSchema = z.enum([
   'CANCELLED',
   'INTERRUPTED',
 ]);
+
+export const runtimeReportQuerySchema = z.strictObject({
+  runGroupId: runtimeUuidV4Schema,
+  afterOrdinal: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(RUNTIME_REPORT_MAX_PAGE_SIZE)
+    .default(RUNTIME_REPORT_PAGE_SIZE),
+});
+export const runtimeReportInputSchema = runtimeReportQuerySchema.extend({
+  requestId: runtimeUuidV4Schema,
+});
+export const runtimeReportCancelSchema = z.strictObject({ requestId: runtimeUuidV4Schema });
+
+// Keep exact own keys, including __proto__, instead of rebuilding a dictionary.
+const reportValuesSchema = z.custom<Record<string, string | number | boolean>>(
+  (value) =>
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.values(value).every(
+      (entry) =>
+        typeof entry === 'string' ||
+        typeof entry === 'boolean' ||
+        (typeof entry === 'number' && Number.isFinite(entry)),
+    ),
+);
+
+export const runtimeReportPageSchema = z
+  .strictObject({
+    runGroupId: runtimeUuidV4Schema,
+    status: runtimeRunGroupStatusSchema,
+    columns: z
+      .array(
+        z.strictObject({
+          name: z
+            .string()
+            .refine(
+              (name) =>
+                name.length > 0 &&
+                name === name.trim() &&
+                Array.from(name).length <= NODE_FIELD_NAME_MAX_LENGTH &&
+                !/[\p{Cc}\p{Cs}]/u.test(name),
+            ),
+          type: z.enum(SAVE_REPORT_TYPES),
+        }),
+      )
+      .max(WORKFLOW_INPUT_MAX_FIELDS),
+    devices: z
+      .array(
+        z.strictObject({
+          deviceExecutionId: runtimeUuidV4Schema,
+          adbSerial: z.string().min(1).max(512),
+          status: runtimeDeviceExecutionStatusSchema,
+          report: z
+            .strictObject({ values: reportValuesSchema, updatedAt: runtimeTimestampSchema })
+            .nullable(),
+        }),
+      )
+      .max(RUNTIME_REPORT_MAX_PAGE_SIZE),
+    nextAfterOrdinal: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable(),
+  })
+  .superRefine((page, ctx) => {
+    const names = new Set(page.columns.map((column) => column.name));
+    const ids = new Set(page.devices.map((device) => device.deviceExecutionId));
+    if (
+      names.size !== page.columns.length ||
+      ids.size !== page.devices.length ||
+      (page.nextAfterOrdinal !== null && page.devices.length === 0)
+    ) {
+      ctx.addIssue({ code: 'custom', message: 'Invalid report page identity or continuation.' });
+    }
+    for (const [index, device] of page.devices.entries()) {
+      if (device.report === null) continue;
+      const values = device.report.values;
+      if (
+        page.columns.length === 0 ||
+        Object.keys(values).length !== names.size ||
+        page.columns.some(
+          (column) =>
+            !Object.hasOwn(values, column.name) || typeof values[column.name] !== column.type,
+        )
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['devices', index, 'report'],
+          message: 'Report values must match their saved columns.',
+        });
+      }
+    }
+  });
 
 export const runtimeRunSummarySchema = z
   .object({

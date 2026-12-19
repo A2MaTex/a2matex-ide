@@ -1,3 +1,4 @@
+import { SaveReportConfiguration } from './SaveReportConfiguration';
 import { CallApiConfiguration } from './CallApiConfiguration';
 import {
   ArrowDown,
@@ -166,7 +167,12 @@ function ConfiguredInspector(props: {
   const draftWorkflowInputSchema = dirty ? pendingWorkflowInputSchema : workflowInputSchema;
   const draftIssues = useMemo(() => {
     const result = validateNodeConfigurationDraft(draft, definition);
-    if (definition.targeting || definition.type === FIND_ITEM_TYPE || definition.callApi) {
+    if (
+      definition.targeting ||
+      definition.type === FIND_ITEM_TYPE ||
+      definition.callApi ||
+      definition.saveReport
+    ) {
       const prospectiveNode = { ...node, config: draft.config, bindings: draft.bindings };
       const prospectiveWorkflow = {
         ...workflow,
@@ -341,14 +347,17 @@ function ConfiguredInspector(props: {
   const nodeCommittedIssues = committedIssues.filter((entry) => entry.nodeId === node.id);
   const findNode = definition.type === FIND_ITEM_TYPE;
   const httpNode = Boolean(definition.callApi);
+  const reportNode = Boolean(definition.saveReport);
   const configFields =
-    !findNode && !httpNode && definition.configSchema
+    !findNode && !httpNode && !reportNode && definition.configSchema
       ? Object.entries(definition.configSchema.properties).filter(
           ([name]) => !(definition.switch && name === 'rules'),
         )
       : [];
   const bindingFields =
-    definition.switch || findNode || httpNode ? [] : Object.entries(draft.bindingInputs);
+    definition.switch || findNode || httpNode || reportNode
+      ? []
+      : Object.entries(draft.bindingInputs);
   const switchValueInput = definition.switch ? draft.bindingInputs.value : undefined;
   const connectedTargetFor = (port: string) => {
     const edge = workflow.edges.find(
@@ -381,7 +390,7 @@ function ConfiguredInspector(props: {
     <section className="flex h-full min-h-0 flex-col bg-panel" aria-label="Node configuration">
       <header className="flex shrink-0 items-center gap-2.5 border-b border-border px-4 py-3">
         <span
-          data-category={definition.type.split('.')[0]}
+          data-category={definition.category.toLowerCase()}
           className="node-icon grid size-8 shrink-0 place-items-center rounded-lg"
         >
           <NodeIcon icon={definition.icon} className="size-4" />
@@ -482,6 +491,21 @@ function ConfiguredInspector(props: {
             </div>
           ) : null}
 
+          {reportNode && (
+            <SaveReportConfiguration
+              draft={draft}
+              definition={definition}
+              workflow={workflow}
+              catalog={catalog}
+              inputSchema={draftWorkflowInputSchema}
+              disabled={stale}
+              issues={draftIssues}
+              onChange={(next, schema) => {
+                setPendingWorkflowInputSchema(schema);
+                update(next);
+              }}
+            />
+          )}
           {httpNode && (
             <CallApiConfiguration
               draft={draft}

@@ -1,3 +1,4 @@
+import { newSaveReportValues } from './save-report';
 import { newCallApiConfig } from './call-api';
 import { bindingInputsFor, type NodeDefinition } from '@domain/workflow/node-definition';
 import {
@@ -8,6 +9,17 @@ import {
 import type { WorkflowBinding } from '@domain/project/project';
 import type { JsonValue } from '@shared/types/json-value';
 import { newFindConfig } from '@domain/android-inspector/find-item-config';
+
+// Keep cached definitions readable for saved projects, but do not offer pending handlers.
+const deferredAuthoringTypes = new Set([
+  'flow.wait_variable',
+  'flow.wait_for_variable',
+  'utility.log',
+]);
+
+export function isAuthoringNode(definition: Pick<NodeDefinition, 'type'>): boolean {
+  return !deferredAuthoringTypes.has(definition.type);
+}
 
 export function findNodeDefinition(
   type: string,
@@ -23,6 +35,7 @@ export function defaultNodeValuesFor(definition: NodeDefinition): {
 } {
   const bindings: Record<string, WorkflowBinding> = {};
   const config: Record<string, JsonValue> = {};
+  if (definition.saveReport) return newSaveReportValues();
   if (definition.callApi)
     return { config: newCallApiConfig(), bindings: { requestPath: literalBinding('/') } };
   if (definition.findItem) return { bindings, config: newFindConfig() };

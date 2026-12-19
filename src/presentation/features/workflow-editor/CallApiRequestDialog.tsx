@@ -179,7 +179,11 @@ export function CallApiRequestDialog(props: Props) {
         <Dialog.Content
           ref={content}
           onEscapeKeyDown={(e) => {
-            if (document.querySelector('[data-binding-source-menu],[role=tooltip]'))
+            if (
+              document.querySelector(
+                '[data-binding-source-menu],[data-binding-reference-menu],[role=tooltip]',
+              )
+            )
               e.preventDefault();
           }}
           onPointerDownOutside={(e) => e.preventDefault()}

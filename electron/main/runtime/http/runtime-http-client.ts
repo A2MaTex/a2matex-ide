@@ -12,6 +12,8 @@ import {
   runtimeRunActionConflictSchema,
   runtimeRunSnapshotSchema,
   runtimeUuidV4Schema,
+  runtimeReportPageSchema,
+  runtimeReportQuerySchema,
 } from '@application/runtime/runtime.schema';
 import type {
   RuntimeCompilationResult,
@@ -25,6 +27,8 @@ import type {
   RuntimeSession,
   RuntimeStartRequest,
   RuntimeStartRunResult,
+  RuntimeReportPage,
+  RuntimeReportQuery,
 } from '@application/runtime/runtime.types';
 import {
   MAX_RUNTIME_ARTIFACT_BYTES,
@@ -33,6 +37,7 @@ import {
 import { workflowValidationOutputSchema } from '@application/workflow-validation/workflow-validation.schema';
 import type { WorkflowValidationOutput } from '@application/workflow-validation/workflow-validation.types';
 import type { JsonValue } from '@shared/types/json-value';
+import { RUNTIME_REPORT_MAX_RESPONSE_BYTES } from '@application/runtime/runtime-report.constants';
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
@@ -87,6 +92,8 @@ export class RuntimeHttpClient {
     schema: ZodType<T>;
     successStatuses?: readonly number[];
     timeout?: number;
+    signal?: AbortSignal;
+    maxContentLength?: number;
   }): Promise<RuntimeHttpReply<T>> {
     const route = this.assertRoute(input.route);
     try {
@@ -98,6 +105,8 @@ export class RuntimeHttpClient {
           ? {}
           : { data: input.body, headers: { 'Content-Type': 'application/json' } }),
         timeout: input.timeout,
+        signal: input.signal,
+        maxContentLength: input.maxContentLength,
       });
       if (response.status >= 300 && response.status < 400) {
         throw new RuntimeError(
@@ -164,6 +173,13 @@ export class RuntimeHttpClient {
     } catch (error) {
       if (error instanceof RuntimeError) throw error;
       if (axios.isAxiosError(error)) {
+        if (error.code === 'ERR_CANCELED' || input.signal?.aborted) {
+          throw new RuntimeError(
+            'RUNTIME_REQUEST_CANCELLED',
+            'The Runtime read was cancelled.',
+            false,
+          );
+        }
         if (
           error.code === 'ETIMEDOUT' ||
           error.code === 'ECONNABORTED' ||
@@ -352,6 +368,41 @@ export class RuntimeHttpClient {
       );
     }
     return this.lookupRun(`runs/${encodeURIComponent(runGroupId)}`);
+  }
+
+  async reports(query: RuntimeReportQuery, signal: AbortSignal): Promise<RuntimeReportPage> {
+    const parsed = runtimeReportQuerySchema.safeParse(query);
+    if (!parsed.success)
+      throw new RuntimeError(
+        'RUNTIME_INVALID_REQUEST',
+        'A valid saved run and report page are required.',
+        false,
+      );
+    const { runGroupId, afterOrdinal, limit } = parsed.data;
+    const result = await this.request({
+      method: 'GET',
+      route: `runs/${runGroupId}/reports`,
+      params: { limit, ...(afterOrdinal === undefined ? {} : { afterOrdinal }) },
+      schema: runtimeReportPageSchema,
+      successStatuses: [200],
+      signal,
+      maxContentLength: RUNTIME_REPORT_MAX_RESPONSE_BYTES,
+    });
+    const page = result.body;
+    if (
+      page.runGroupId !== runGroupId ||
+      page.devices.length > limit ||
+      (afterOrdinal !== undefined &&
+        page.nextAfterOrdinal !== null &&
+        page.nextAfterOrdinal <= afterOrdinal)
+    ) {
+      throw new RuntimeError(
+        'RUNTIME_INVALID_RESPONSE',
+        'The Runtime returned a different report page.',
+        false,
+      );
+    }
+    return page;
   }
 
   async nodeAttempts(

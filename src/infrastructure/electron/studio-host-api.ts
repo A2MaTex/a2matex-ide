@@ -52,6 +52,8 @@ import type {
   RuntimeRunAction,
   RuntimeStartRunInput,
   RuntimeStatus,
+  RuntimeReportPage,
+  RuntimeReportQuery,
   RuntimeUnavailableDevice,
 } from '@application/runtime/runtime.types';
 
@@ -113,6 +115,10 @@ export interface StudioHostApi {
     ): Promise<HostResult<RuntimeRunIntentResult, RuntimeRunErrorCode>>;
     getActiveRun(): Promise<HostResult<RuntimeRunLookupResult, RuntimeRunErrorCode>>;
     getRun(runGroupId: string): Promise<HostResult<RuntimeRunLookupResult, RuntimeRunErrorCode>>;
+    getRunReports(
+      input: RuntimeReportQuery & { requestId: string },
+    ): Promise<HostResult<RuntimeReportPage, RuntimeRunErrorCode>>;
+    cancelRunReports(input: { requestId: string }): Promise<HostResult<void, RuntimeRunErrorCode>>;
     submitRunAction(input: {
       runGroupId: string;
       action: RuntimeRunAction;

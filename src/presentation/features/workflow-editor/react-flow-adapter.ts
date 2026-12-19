@@ -21,6 +21,7 @@ export interface AutomationNodeData extends Record<string, unknown> {
   labelMode: 'icon' | 'icon-and-name';
   icon: string;
   nodeType: string;
+  category: string;
   requestSummary?: string;
   nodeVersion: number;
   connectionInputs: readonly PortDefinition[];
@@ -129,6 +130,7 @@ export function toReactFlowNodes(
         labelMode: node.editor.labelMode ?? 'icon-and-name',
         icon: definition?.icon ?? 'workflow',
         nodeType: node.type,
+        category: definition?.category ?? '',
         ...(node.type === 'network.http.request'
           ? {
               requestSummary: `${CallApiMethod.includes(node.config.method as (typeof CallApiMethod)[number]) ? node.config.method : 'Request'} · ${typeof node.config.origin === 'string' && isCallApiOrigin(node.config.origin) ? node.config.origin : 'Configure server'}`,

@@ -16,6 +16,7 @@ import {
 import type { WorkflowIssue } from '@domain/workflow/workflow-validator';
 import { Button } from '@presentation/components/ui/button';
 import { RunStatusPanel } from '@presentation/features/test-run/RunStatusPanel';
+import { RunReports } from '@presentation/features/test-run/RunReports';
 import type { TestRunExecutionState } from '@presentation/features/test-run/useTestRunExecution';
 import type { WorkflowValidationRunState } from '@presentation/features/workflow-editor/useWorkflowValidation';
 import { useEditorStore, type BottomPanelTab } from '@presentation/stores/editor-store';
@@ -33,12 +34,14 @@ interface ProblemsPanelProps {
   run: TestRunExecutionState;
   /** Device × node matrix shown at the top of the Run tab. */
   runMatrix?: ReactNode;
+  visible?: boolean;
 }
 
 const tabs: { id: BottomPanelTab; label: string }[] = [
   { id: 'problems', label: 'Problems' },
   { id: 'diagnostics', label: 'Diagnostics' },
   { id: 'output', label: 'Run' },
+  { id: 'results', label: 'Results' },
 ];
 
 function diagnosticPath(path: Array<string | number>) {
@@ -210,6 +213,7 @@ export function ProblemsPanel({
   onRetryRunAdmission,
   run,
   runMatrix,
+  visible = true,
 }: ProblemsPanelProps) {
   const activeTab = useEditorStore((state) => state.activeBottomTab);
   const setActiveTab = useEditorStore((state) => state.setActiveBottomTab);
@@ -308,7 +312,7 @@ export function ProblemsPanel({
               onSelectEdge={selectEdge}
             />
           </>
-        ) : (
+        ) : activeTab === 'output' ? (
           <>
             {runMatrix}
             <RunStatusPanel
@@ -320,7 +324,12 @@ export function ProblemsPanel({
               selectedNodeId={selectedNodeId}
             />
           </>
-        )}
+        ) : null}
+        <RunReports
+          key={run.snapshot?.runGroup.id ?? 'no-run'}
+          snapshot={run.snapshot}
+          visible={visible && activeTab === 'results'}
+        />
       </div>
       <div className="sr-only">Saved revision {savedRevision}</div>
     </section>

@@ -1,3 +1,5 @@
+import { reportColumnMismatches } from './save-report';
+import { SAVE_REPORT_COLUMNS_MESSAGE } from './save-report.constants';
 import type { WorkflowDocument, WorkflowEdge, WorkflowNode } from '@domain/project/project';
 import {
   ANDROID_SELECTOR_V1_FORMAT,
@@ -299,6 +301,14 @@ export function validateWorkflow(
       }
     }
   }
+
+  for (const nodeId of reportColumnMismatches(workflow.nodes))
+    issues.push(
+      issue(workflow, 'NODE_CONFIG_INVALID', SAVE_REPORT_COLUMNS_MESSAGE, {
+        nodeId,
+        propertyPath: 'config.fields',
+      }),
+    );
 
   const entry = nodes.get(workflow.entryNodeId);
   const startNodes = workflow.nodes.filter((node) => node.type === 'flow.start');

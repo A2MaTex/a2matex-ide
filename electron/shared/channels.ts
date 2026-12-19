@@ -21,6 +21,8 @@ export const IPC_CHANNELS = {
   runtimeStartRun: 'studio:runtime:start-run',
   runtimeGetActiveRun: 'studio:runtime:get-active-run',
   runtimeGetRun: 'studio:runtime:get-run',
+  runtimeGetRunReports: 'studio:runtime:get-run-reports',
+  runtimeCancelRunReports: 'studio:runtime:cancel-run-reports',
   runtimeSubmitRunAction: 'studio:runtime:submit-run-action',
   runtimeCheckRunControl: 'studio:runtime:check-run-control',
   runtimeGetNodeAttempts: 'studio:runtime:get-node-attempts',

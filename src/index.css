@@ -354,7 +354,8 @@ img[src*='full-logo'] {
 .node-icon[data-category='utility'] {
   --cat: var(--g-yellow-text);
 }
-[data-category='utility'] .node-icon {
+[data-category='utility'] .node-icon,
+.node-icon[data-category='utility'] {
   background: color-mix(in srgb, var(--g-yellow) 16%, var(--surface)) !important;
 }
 .workflow-node-card {

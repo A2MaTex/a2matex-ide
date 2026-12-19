@@ -1,3 +1,4 @@
+import { reportBindingInputs, reportInputSchema } from './save-report';
 import { callApiBindingInputs, callApiOutputSchema } from './call-api';
 import type { JsonValue } from '@shared/types/json-value';
 import type { FindItemDefinition } from '@domain/android-inspector/find-item-config';
@@ -18,6 +19,8 @@ export interface BindingKindDefinition {
 export interface BindingInputDefinition {
   name: string;
   required: boolean;
+  /** Save Report accepts guaranteed integer sources for Number columns. */
+  acceptInteger?: boolean;
   valueSchema?: FieldValueSchema;
   bindingKinds: Partial<Record<WorkflowBindingKind, BindingKindDefinition>>;
 }
@@ -112,6 +115,7 @@ export interface NodeDefinition {
   configSchema?: ObjectValueSchema;
   findItem?: FindItemDefinition;
   callApi?: { bindingKinds: BindingInputDefinition['bindingKinds'] };
+  saveReport?: { bindingKinds: BindingInputDefinition['bindingKinds'] };
   targeting?: {
     bindingKinds?: BindingInputDefinition['bindingKinds'];
     modes: Array<{ mode: string; bindingSchema: ObjectValueSchema }>;
@@ -165,6 +169,7 @@ export function inputSchemaFor(
   definition: NodeDefinition,
   config: Readonly<Record<string, JsonValue>>,
 ): ObjectValueSchema | undefined {
+  if (definition.saveReport) return reportInputSchema(config);
   if (!definition.targeting) {
     return definition.instanceInputSchema ?? emptyObjectValueSchema();
   }
@@ -177,6 +182,7 @@ export function bindingInputsFor(
   definition: NodeDefinition,
   config: Readonly<Record<string, JsonValue>>,
 ): Record<string, BindingInputDefinition> {
+  if (definition.saveReport) return reportBindingInputs(config, definition.saveReport.bindingKinds);
   if (definition.callApi) return callApiBindingInputs(config, definition.callApi.bindingKinds);
   if (!definition.targeting) return structuredClone(definition.bindingInputs ?? {});
   const schema = inputSchemaFor(definition, config);
