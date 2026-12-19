@@ -55,22 +55,14 @@ reset-to-top or exhaustive-list guarantee. Back can reset scroll position and a
 swipe can repeat/skip items. Route missing/error results deliberately; looping
 back starts a fresh search budget. Test these behaviors in the target app (T32).
 
-## Controlled checks — no device commands
+## Build checks and manual acceptance
 
 ```bash
-npm test
-npm run smoke:runtime
+npm run typecheck
+npm run build:desktop
 ```
 
-The smoke launches the resource Runtime with disposable state, compiles this
-example and rejects an invalid output-bypass path. It also tests the rejected old
-Find shape. Handler inventory/version alone cannot detect an obsolete 0.4.0 contract.
-To check the retained sibling build directly:
-
-```bash
-npm run build:electron
-node scripts/smoke-managed-runtime.mjs ../a2matex-runtime/bin/a2matex-runtime
-```
-
-Actual-app capture/scroll/tap and native Windows observations are separate T32
-manual acceptance. The smoke does not contact the Backend or publish the catalog.
+Use the editable workflow above in Studio to check capture, scrolling, keyword
+matching and Tap behavior on the target app. Verify the missing-item/error branch
+and repeat the same scenario on each supported host. The build checks do not
+perform workflow compilation or execute Android commands.

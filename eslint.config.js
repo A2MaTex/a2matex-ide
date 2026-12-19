@@ -64,7 +64,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['electron/**/*.cts', '*.{config,config.*}.{js,ts}', 'playwright.config.ts'],
+    files: ['electron/**/*.cts', '*.{config,config.*}.{js,ts}'],
     languageOptions: {
       globals: globals.node,
     },

@@ -200,24 +200,19 @@ Phím tắt:
 
 ## Kiểm tra chất lượng
 
+CI chạy kiểm tra định dạng, lint, typecheck và build. Kiểm tra hành vi workflow
+thực hiện thủ công bằng Test Run trong Studio.
+
 ```bash
 npm run quality
-npm run test:e2e
 ```
 
 Các lệnh riêng:
 
 - npm run lint
 - npm run typecheck
-- npm run test
 - npm run build:desktop
 - npm run format:check
-
-Trên Linux headless:
-
-```bash
-xvfb-run -a npm run test:e2e:run
-```
 
 ## Tài liệu
 
