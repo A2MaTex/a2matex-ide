@@ -225,10 +225,11 @@ export function MainWorkflowPage() {
         pendingNodeConfigurationId &&
         !window.confirm('Discard unsaved node configuration changes?')
       ) {
-        return;
+        return false;
       }
       if (nodeConfigNodeId !== nodeId) setPendingNodeConfiguration(null);
       openNodeConfigDrawer(nodeId);
+      return true;
     },
     [
       nodeConfigNodeId,
@@ -1386,6 +1387,25 @@ export function MainWorkflowPage() {
               )}
             </button>
             <ProblemsPanel
+              workflow={workflow}
+              runWorkflow={document.workflows[document.manifest.entryWorkflow]}
+              catalog={nodeCatalog}
+              onOpenNode={configureNode}
+              onOpenRunNode={(nodeId) => {
+                const path = document.manifest.entryWorkflow;
+                if (!document.workflows[path]?.nodes.some((node) => node.id === nodeId))
+                  return false;
+                if (path === workflowPath) return configureNode(nodeId);
+                if (
+                  pendingNodeConfigurationId &&
+                  !window.confirm('Discard unsaved node configuration changes?')
+                )
+                  return false;
+                setPendingNodeConfiguration(null);
+                openWorkflow(path);
+                openNodeConfigDrawer(nodeId);
+                return true;
+              }}
               key={`${projectId}:${authSession.status === 'authenticated' ? authSession.account : ''}`}
               visible={!bottomCollapsed}
               issues={issues}

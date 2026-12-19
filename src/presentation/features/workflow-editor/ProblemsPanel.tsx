@@ -1,18 +1,10 @@
 import type { ReactNode } from 'react';
-import {
-  AlertCircle,
-  AlertTriangle,
-  ListCheck,
-  LoaderCircle,
-  RotateCw,
-  XCircle,
-} from 'lucide-react';
+import { AlertCircle, ListCheck, LoaderCircle, RotateCw, XCircle } from 'lucide-react';
 
-import {
-  workflowIssueContent,
-  workflowValidationDiagnosticContent,
-  type WorkflowValidationDiagnostic,
-} from '@application/workflow-validation/workflow-validation';
+import { workflowIssueContent } from '@application/workflow-validation/workflow-validation';
+import type { WorkflowDocument } from '@domain/project/project';
+import type { NodeDefinition } from '@domain/workflow/node-definition';
+import { WorkflowDiagnosticRow, type WorkflowDiagnosticContext } from './WorkflowDiagnosticRow';
 import type { WorkflowIssue } from '@domain/workflow/workflow-validator';
 import { Button } from '@presentation/components/ui/button';
 import { RunStatusPanel } from '@presentation/features/test-run/RunStatusPanel';
@@ -22,6 +14,11 @@ import type { WorkflowValidationRunState } from '@presentation/features/workflow
 import { useEditorStore, type BottomPanelTab } from '@presentation/stores/editor-store';
 
 interface ProblemsPanelProps {
+  workflow: WorkflowDocument;
+  runWorkflow?: WorkflowDocument;
+  catalog: readonly NodeDefinition[];
+  onOpenNode(nodeId: string): boolean | void;
+  onOpenRunNode(nodeId: string): boolean | void;
   issues: WorkflowIssue[];
   revision: number;
   savedRevision: number;
@@ -64,63 +61,14 @@ function focusCanvasNode(nodeId: string) {
   else window.setTimeout(focus, 0);
 }
 
-function DiagnosticRow({
-  diagnostic,
-  severity,
-  onSelectNode,
-  onSelectEdge,
-}: {
-  diagnostic: WorkflowValidationDiagnostic;
-  severity: 'error' | 'warning';
-  onSelectNode(nodeId: string): void;
-  onSelectEdge(edgeId: string): void;
-}) {
-  const selectable = Boolean(diagnostic.nodeId || diagnostic.edgeId);
-  const Icon = severity === 'error' ? XCircle : AlertTriangle;
-  const display = workflowValidationDiagnosticContent(diagnostic);
-  const content = (
-    <>
-      <Icon
-        className={
-          'mt-0.5 size-3.5 shrink-0 ' + (severity === 'error' ? 'text-destructive' : 'text-warning')
-        }
-      />
-      <span className="min-w-0">
-        <span className="block text-[11px] font-medium text-secondary-foreground">
-          {display.title}
-        </span>
-        <span className="mt-0.5 block text-[10px] leading-4 text-muted-foreground">
-          {display.message}
-        </span>
-      </span>
-    </>
-  );
-
-  if (!selectable) return <div className="flex items-start gap-2 px-4 py-2">{content}</div>;
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        if (diagnostic.nodeId) onSelectNode(diagnostic.nodeId);
-        else if (diagnostic.edgeId) onSelectEdge(diagnostic.edgeId);
-      }}
-      className="flex w-full items-start gap-2 px-4 py-2 text-left hover:bg-accent"
-    >
-      {content}
-    </button>
-  );
-}
-
 function DiagnosticsContent({
   validation,
   onValidate,
-  onSelectNode,
-  onSelectEdge,
+  context,
 }: {
   validation: WorkflowValidationRunState;
   onValidate(): void;
-  onSelectNode(nodeId: string): void;
-  onSelectEdge(edgeId: string): void;
+  context: WorkflowDiagnosticContext;
 }) {
   if (validation.phase === 'idle') {
     return (
@@ -184,12 +132,11 @@ function DiagnosticsContent({
       {diagnostics.length > 0 ? (
         <div className="">
           {diagnostics.map(({ diagnostic, severity }, index) => (
-            <DiagnosticRow
+            <WorkflowDiagnosticRow
               key={`${severity}:${diagnostic.code}:${diagnostic.nodeId ?? ''}:${diagnostic.edgeId ?? ''}:${diagnosticPath(diagnostic.path)}:${index}`}
               diagnostic={diagnostic}
               severity={severity}
-              onSelectNode={onSelectNode}
-              onSelectEdge={onSelectEdge}
+              context={context}
             />
           ))}
         </div>
@@ -203,6 +150,11 @@ function DiagnosticsContent({
 }
 
 export function ProblemsPanel({
+  workflow,
+  runWorkflow,
+  catalog,
+  onOpenNode,
+  onOpenRunNode,
   issues,
   savedRevision,
   validation,
@@ -227,6 +179,39 @@ export function ProblemsPanel({
   const runDiagnosticCount = run.validation
     ? run.validation.errors.length + run.validation.warnings.length
     : 0;
+
+  const context: WorkflowDiagnosticContext = {
+    workflow,
+    catalog,
+    onOpenNode: (nodeId) => {
+      if (onOpenNode(nodeId) !== false) focusCanvasNode(nodeId);
+    },
+    onSelectEdge: selectEdge,
+  };
+  const runContext: WorkflowDiagnosticContext = {
+    workflow: runWorkflow,
+    catalog,
+    nodeLabels: run.nodeLabels,
+    onOpenNode: (nodeId) => {
+      if (onOpenRunNode(nodeId) !== false) focusCanvasNode(nodeId);
+    },
+  };
+  const runDiagnostics =
+    run.validation &&
+    [
+      ...run.validation.errors.map((diagnostic) => ({ diagnostic, severity: 'error' as const })),
+      ...run.validation.warnings.map((diagnostic) => ({
+        diagnostic,
+        severity: 'warning' as const,
+      })),
+    ].map(({ diagnostic, severity }, index) => (
+      <WorkflowDiagnosticRow
+        key={`${diagnostic.code}:${diagnosticPath(diagnostic.path)}:${index}`}
+        diagnostic={diagnostic}
+        severity={severity}
+        context={runContext}
+      />
+    ));
 
   return (
     <section className="flex h-full flex-col bg-panel" aria-label="Problems and output panel">
@@ -287,35 +272,16 @@ export function ProblemsPanel({
             {run.validation ? (
               <div className="mx-3 mb-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-xs">
                 <p className="font-medium text-warning">Latest Test Run compilation</p>
-                {[...run.validation.errors, ...run.validation.warnings].map((diagnostic, index) => (
-                  <div
-                    key={`${diagnostic.code}:${diagnostic.path.join('.')}:${index}`}
-                    className="mt-2"
-                  >
-                    <p className="font-medium text-secondary-foreground">
-                      {workflowValidationDiagnosticContent(diagnostic).title}
-                    </p>
-                    <p className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
-                      {workflowValidationDiagnosticContent(diagnostic).message}
-                    </p>
-                  </div>
-                ))}
+                {runDiagnostics}
               </div>
             ) : null}
-            <DiagnosticsContent
-              validation={validation}
-              onValidate={onValidate}
-              onSelectNode={(nodeId) => {
-                selectNode(nodeId);
-                focusCanvasNode(nodeId);
-              }}
-              onSelectEdge={selectEdge}
-            />
+            <DiagnosticsContent validation={validation} onValidate={onValidate} context={context} />
           </>
         ) : activeTab === 'output' ? (
           <>
             {runMatrix}
             <RunStatusPanel
+              diagnostics={runDiagnostics}
               state={run}
               onCheckControl={onCheckRunControl}
               onControl={onRunControl}

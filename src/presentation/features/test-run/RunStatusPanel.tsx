@@ -9,7 +9,7 @@ import {
   Square,
 } from 'lucide-react';
 
-import { workflowValidationDiagnosticContent } from '@application/workflow-validation/workflow-validation';
+import type { ReactNode } from 'react';
 import { Button } from '@presentation/components/ui/button';
 import { ArtifactPreview } from '@presentation/features/test-run/ArtifactPreview';
 import {
@@ -19,6 +19,7 @@ import {
 import type { TestRunExecutionState } from '@presentation/features/test-run/useTestRunExecution';
 
 interface RunStatusPanelProps {
+  diagnostics: ReactNode;
   onCheckControl(): void;
   onControl(action: RunControlAction): void;
   onRecover(): void;
@@ -41,6 +42,7 @@ function statusTone(status: string) {
 }
 
 export function RunStatusPanel({
+  diagnostics,
   state,
   onRecover,
   onRetryAdmission,
@@ -130,16 +132,7 @@ export function RunStatusPanel({
       {state.validation ? (
         <div className="mt-3 rounded-md border border-warning/30 bg-warning/10 p-3">
           <p className="font-medium text-warning">Compilation diagnostics</p>
-          {[...state.validation.errors, ...state.validation.warnings].map((diagnostic, index) => (
-            <div key={`${diagnostic.code}:${diagnostic.path.join('.')}:${index}`} className="mt-2">
-              <p className="font-medium text-secondary-foreground">
-                {workflowValidationDiagnosticContent(diagnostic).title}
-              </p>
-              <p className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
-                {workflowValidationDiagnosticContent(diagnostic).message}
-              </p>
-            </div>
-          ))}
+          {diagnostics}
         </div>
       ) : null}
 
